@@ -98,6 +98,23 @@ $pricebee->activateOffers(['SKU-4471']); // back in stock: activated at once
 `activateOffers()` brings back only what you took down: an offer your feed dropped stays down
 (`not_held`). Up to 500 ids a call.
 
+## Feeds
+
+Your feeds and how their recent imports went: when, whether the whole feed was read, the offer
+counts, and why a run failed. Needs a token allowed **Feed status** (free on every plan).
+
+```php
+foreach ($pricebee->feeds() as $feed) {
+    $last = $feed->lastImport();
+    if ($last !== null && ! $last->succeeded()) {
+        alert("Feed {$feed->id}: {$last->reason}, {$last->error}");
+    }
+}
+```
+
+Each feed has its last 10 runs in `$feed->imports`, newest first. To hear the moment an import ends,
+use the `feed.imported` / `feed.failed` webhook events instead of asking repeatedly.
+
 ## Errors
 
 Every API error is a `PriceBee\Exception\ApiException` with PriceBee's message, so catching that

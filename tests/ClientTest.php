@@ -195,6 +195,19 @@ final class ClientTest extends TestCase
         $this->assertSame(['external_ids' => ['SKU-1']], json_decode((string) $this->sent[0]['request']->getBody(), true));
     }
 
+    public function test_feeds_come_with_their_recent_imports(): void
+    {
+        $feeds = $this->client([new Response(200, [], $this->fixture('feeds.json'))])->feeds();
+
+        $this->assertSame('https://pricebee.lt/api/v1/shop/feeds', (string) $this->sent[0]['request']->getUri());
+        $this->assertCount(2, $feeds);
+        [$feed, $off] = $feeds;
+        $this->assertSame([875, 'google_xml', true], [$feed->id, $feed->format, $feed->active]);
+        $this->assertSame(['failed', 'download_failed', false], [$feed->lastImport()?->status, $feed->lastImport()?->reason, $feed->lastImport()?->succeeded()]);
+        $this->assertSame([1200, 4, 42.5, true], [$feed->imports[1]->offersRead, $feed->imports[1]->deactivated, $feed->imports[1]->durationSeconds, $feed->imports[1]->succeeded()]);
+        $this->assertSame([false, null, null], [$off->active, $off->lastImportedAt, $off->lastImport()]);
+    }
+
     public function test_no_answer_is_a_transport_exception(): void
     {
         $this->expectException(TransportException::class);
