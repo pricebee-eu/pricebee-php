@@ -1,0 +1,6 @@
+# Left out of the package Composer installs: only src/, the docs and the spec ship
+/.github export-ignore
+/tests export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/phpunit.xml.dist export-ignore
