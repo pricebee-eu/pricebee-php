@@ -1,0 +1,12 @@
+{
+    "delivery_id": "dlv_01kcx7r2m3p8q9t0v1w2x3y4z5",
+    "created_at": "2026-12-19T15:42:00Z",
+    "events": [
+        {"id": "evt_01", "type": "webhook.test", "created_at": "2026-12-19T15:41:00Z", "company_id": 1401, "shop": {"id": 1250, "title": "shop.lt"}, "data": {"message": "This is a test event from PriceBee. Your endpoint received it."}},
+        {"id": "evt_02", "type": "feed.imported", "created_at": "2026-12-19T15:41:01Z", "company_id": 1401, "shop": {"id": 1250, "title": "shop.lt"}, "data": {"feed": {"id": 875, "format": "google_xml"}, "offers_read": 1200, "created": 10, "updated": 150, "unchanged": 1030, "deactivated": 4, "skipped": 6, "duration_s": 42.5}},
+        {"id": "evt_03", "type": "feed.failed", "created_at": "2026-12-19T15:41:02Z", "company_id": 1401, "shop": {"id": 1250, "title": "shop.lt"}, "data": {"feed": {"id": 876, "format": "google_xml"}, "reason": "download_failed", "error": "HTTP 404 for [url]"}},
+        {"id": "evt_04", "type": "price.top_entered", "created_at": "2026-12-19T15:41:03Z", "company_id": 1401, "shop": {"id": 1250, "title": "shop.lt"}, "data": {"product": {"id": 88123, "title": "Dyson V15 Detect", "url": "https://pricebee.lt/p/dyson-v15-detect"}, "offer": {"external_id": "SKU-4471", "title": "Dyson V15 Detect Absolute", "price": 549.99}, "threshold": 3, "rank": 1, "previous_rank": 4, "shops_count": 7, "top": [{"shop": "shop.lt", "price": 549.99, "rank": 1}, {"shop": "rival.lt", "price": 569, "rank": 2}, {"shop": "other.lt", "price": 579, "rank": 3}]}},
+        {"id": "evt_05", "type": "price.top_left", "created_at": "2026-12-19T15:41:04Z", "company_id": 1401, "shop": {"id": 1250, "title": "shop.lt"}, "data": {"product": {"id": 88124, "title": "Dyson V12", "url": "https://pricebee.lt/p/dyson-v12"}, "offer": null, "threshold": 3, "rank": null, "previous_rank": 2, "shops_count": 5, "top": [{"shop": "rival.lt", "price": 449, "rank": 1}]}},
+        {"id": "evt_06", "type": "plan.something_new", "created_at": "2026-12-19T15:41:05Z", "company_id": 1401, "shop": {"id": 1250, "title": "shop.lt"}, "data": {"anything": true}}
+    ]
+}

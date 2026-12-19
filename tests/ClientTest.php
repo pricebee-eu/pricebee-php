@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PriceBee\Tests;
+
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\TestCase;
+use PriceBee\Exception\AuthenticationException;
+use PriceBee\Exception\PermissionException;
+use PriceBee\Exception\RateLimitedException;
+use PriceBee\Exception\SearchLimitReachedException;
+use PriceBee\Exception\ServerException;
+use PriceBee\Exception\TransportException;
+use PriceBee\Exception\ValidationException;
+use PriceBee\PriceBee;
+use Psr\Http\Message\RequestInterface;
+
+final class ClientTest extends TestCase
+{
+    /** @var list<array{request: RequestInterface}> */
+    private array $sent = [];
+
+    /** @param  list<Response|\Throwable>  $responses */
+    private function client(array $responses, array $options = []): PriceBee
+    {
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($this->sent));
+
+        return new PriceBee('test-token', $options + ['http_client' => new Client(['handler' => $stack])]);
+    }
+
+    private function fixture(string $name): string
+    {
+        return (string) file_get_contents(__DIR__.'/fixtures/'.$name);
+    }
+
+    public function test_search_sends_the_token_and_parameters_and_reads_the_results(): void
+    {
+        $results = $this->client([new Response(200, ['X-Search-Limit' => '500', 'X-Search-Remaining' => '421'], $this->fixture('search.json'))])
+            ->search('dyson v15', perPage: 20, maxPrice: 600.0);
+
+        $request = $this->sent[0]['request'];
+        $this->assertSame('Bearer test-token', $request->getHeaderLine('Authorization'));
+        $this->assertSame('https://pricebee.lt/api/v1/shop/search', (string) $request->getUri()->withQuery(''));
+        parse_str($request->getUri()->getQuery(), $query);
+        $this->assertSame(['q' => 'dyson v15', 'page' => '1', 'per_page' => '20', 'max_price' => '600'], $query);
+
+        $this->assertCount(2, $results);
+        $this->assertSame([2, 1, 500, 421], [$results->total, $results->lastPage(), $results->monthlyLimit, $results->remaining]);
+        $this->assertSame('SKU-4471', $results->results[0]->externalId);
+        $this->assertSame(549.99, $results->results[0]->price);
+        $this->assertSame(449.0, $results->results[1]->price);
+        $this->assertNull($results->results[1]->imageUrl);
+    }
+
+    public function test_the_site_picks_the_domain(): void
+    {
+        $this->client([new Response(200, [], $this->fixture('search.json'))], ['site' => 'lv'])->search('dyson');
+        $this->client([new Response(200, [], $this->fixture('search.json'))], ['base_url' => 'https://staging.example/api/v1/shop/'])->search('dyson');
+
+        $this->assertSame(['pricebee.lv', 'staging.example'], array_map(fn (array $sent) => $sent['request']->getUri()->getHost(), $this->sent));
+    }
+
+    public function test_market_prices_come_typed(): void
+    {
+        $page = $this->client([new Response(200, [], $this->fixture('market-prices.json'))])->marketPrices();
+
+        $this->assertSame([1, 1, 1], [$page->total, $page->lastPage, count($page)]);
+        $prices = $page->products[0];
+        $this->assertSame('Dyson V15 Detect', $prices->product->title);
+        $this->assertTrue($prices->ownOffers[0]->isActive());
+        $this->assertFalse($prices->ownOffers[1]->isActive());
+        $this->assertSame(569.0, $prices->marketOffers[1]->loyaltyPrice);
+        $this->assertSame(['LT', 'LV'], $prices->marketOffers[0]->shipsTo);
+        // The cheapest new one, not the cheaper used one
+        $this->assertSame('other.lt', $prices->cheapestMarketOffer()?->shop);
+        $this->assertSame('rival.lt', $prices->cheapestMarketOffer(null)?->shop);
+        $this->assertSame('used', $prices->marketOffers[0]->condition);
+        $this->assertSame([false, true], [$prices->marketOffers[0]->isNew(), $prices->marketOffers[1]->isNew()]);
+        $this->assertSame('rival.lt', $prices->cheapestMarketOffer('used')?->shop);
+    }
+
+    public function test_all_market_prices_pages_through(): void
+    {
+        $page = fn (int $n) => new Response(200, [], (string) json_encode([
+            'data' => [json_decode($this->fixture('market-prices.json'), true)['data'][0]],
+            'meta' => ['current_page' => $n, 'per_page' => 1, 'last_page' => 3, 'total' => 3],
+        ]));
+
+        $products = iterator_to_array($this->client([$page(1), $page(2), $page(3)])->allMarketPrices(1), false);
+
+        $this->assertCount(3, $products);
+        $this->assertSame(['1', '2', '3'], array_map(function (array $sent) {
+            parse_str($sent['request']->getUri()->getQuery(), $query);
+
+            return $query['page'];
+        }, $this->sent));
+    }
+
+    /** @return iterable<string, array{int, class-string, array<string, string>}> */
+    public static function errors(): iterable
+    {
+        yield 'bad token' => [401, AuthenticationException::class, []];
+        yield 'searches used up' => [402, SearchLimitReachedException::class, ['X-Search-Limit' => '500']];
+        yield 'missing ability' => [403, PermissionException::class, []];
+        yield 'bad parameter' => [422, ValidationException::class, []];
+        yield 'rate limited for long' => [429, RateLimitedException::class, ['Retry-After' => '45']];
+        yield 'our side' => [503, ServerException::class, []];
+    }
+
+    /** @dataProvider errors */
+    #[\PHPUnit\Framework\Attributes\DataProvider('errors')]
+    public function test_errors_become_exceptions_with_the_apis_message(int $status, string $class, array $headers): void
+    {
+        $body = (string) json_encode(['message' => 'Told by PriceBee', 'errors' => ['q' => ['The q field is required.']]]);
+
+        try {
+            $this->client([new Response($status, $headers, $body)])->search('x');
+            $this->fail('No exception');
+        } catch (\Throwable $e) {
+            $this->assertInstanceOf($class, $e);
+            $this->assertSame('Told by PriceBee', $e->getMessage());
+            $this->assertSame($status, $e->getCode());
+        }
+        if ($status === 402) {
+            $this->assertSame(500, $e->monthlyLimit);
+        }
+        if ($status === 422) {
+            $this->assertSame(['q' => ['The q field is required.']], $e->errors);
+        }
+        if ($status === 429) {
+            $this->assertSame(45, $e->retryAfter);
+        }
+    }
+
+    public function test_a_short_rate_limit_is_waited_out_once(): void
+    {
+        $limited = new Response(429, ['Retry-After' => '1'], '{"message": "Too Many Attempts."}');
+
+        $results = $this->client([$limited, new Response(200, [], $this->fixture('search.json'))])->search('dyson');
+        $this->assertSame(2, $results->total);
+
+        $this->expectException(RateLimitedException::class);
+        $this->client([$limited, $limited])->search('dyson');
+    }
+
+    public function test_webhook_settings_are_read_and_changed(): void
+    {
+        $settings = $this->fixture('webhook-settings.json');
+        $client = $this->client([new Response(200, [], $settings), new Response(200, [], $settings)]);
+
+        $webhook = $client->webhook();
+        $this->assertSame(['https://shop.example/pricebee', true, 5], [$webhook->url, $webhook->active, count($webhook->events)]);
+        $this->assertSame(1, $webhook->event('price.top_entered')?->setting('threshold'));
+        $this->assertSame(10, $webhook->event('price.top_left')?->settings['threshold']->max);
+        $this->assertFalse($webhook->event('feed.imported')?->on);
+        $this->assertSame([], $webhook->event('feed.failed')?->settings);
+        $this->assertFalse($webhook->event('plan.searches_low')?->available);
+        $this->assertNull($webhook->event('no.such_event'));
+
+        $client->updateWebhookEvents(['price.top_entered' => ['on' => true, 'threshold' => 1], 'feed.imported' => ['on' => false]]);
+        $request = $this->sent[1]['request'];
+        $this->assertSame(['PATCH', 'https://pricebee.lt/api/v1/shop/webhook', 'application/json'], [$request->getMethod(), (string) $request->getUri(), $request->getHeaderLine('Content-Type')]);
+        $this->assertSame(['events' => ['price.top_entered' => ['on' => true, 'threshold' => 1], 'feed.imported' => ['on' => false]]], json_decode((string) $request->getBody(), true));
+    }
+
+    public function test_no_answer_is_a_transport_exception(): void
+    {
+        $this->expectException(TransportException::class);
+        $this->client([new \GuzzleHttp\Exception\ConnectException('Timed out', new \GuzzleHttp\Psr7\Request('GET', '/'))])->search('dyson');
+    }
+}

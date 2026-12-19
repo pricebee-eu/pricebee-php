@@ -1,0 +1,524 @@
+openapi: 3.1.0
+info:
+  title: PriceBee Shop API
+  version: 1.0.0
+  summary: Site search and market prices for shops listed on PriceBee.
+  description: |
+    For shops listed on PriceBee (pricebee.lt, pricebee.lv, pricebee.ee, pricebee.es). The API
+    answers on every site; call your own country's, so links in the answers point to it. Create a token for a shop
+    in the partner panel (API page) and send it as `Authorization: Bearer <token>`. A token is
+    allowed only the abilities chosen when it was created (`stats:read`, `search:read`,
+    `webhooks:read`, `webhooks:write`), and optionally only from listed IPs.
+
+    Prices are in euros, VAT included.
+
+    Every search counts towards the company's plan's monthly searches; each search response says
+    how many are left (`X-Search-Remaining`). Past the limit, searches answer 402 until the plan is
+    upgraded or the month ends.
+
+    Webhooks (see `webhooks`) are signed the Standard Webhooks way (https://www.standardwebhooks.com).
+  contact:
+    name: PriceBee
+    url: https://pricebee.lt
+servers:
+  - url: https://pricebee.{site}/api/v1/shop
+    variables:
+      site:
+        default: lt
+        description: Your country's PriceBee site, currently lt, lv, ee or es
+security:
+  - token: []
+
+paths:
+  /competitor-prices:
+    get:
+      operationId: marketPrices
+      summary: Your products, your offers and every other shop's offers for them
+      description: |
+        The products your shop's offers are matched to, a page at a time, each with your offers
+        (active or not) and the other shops' active offers, cheapest first. Needs the `stats:read`
+        ability. 60 requests a minute.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: A page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProductPrices' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /search:
+    get:
+      operationId: search
+      summary: Search your own offers with PriceBee's site search
+      description: |
+        For your site's search box: your shop's active offers that match a visitor's search, best
+        match first, with PriceBee's own site search (typos and meaning, not only exact words).
+        Needs the `search:read` ability. Up to 120 requests a minute per company. Only the first
+        1,000 results can be paged through (page × per_page).
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 200 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - name: min_price
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: max_price
+          in: query
+          schema: { type: number, minimum: 0 }
+      responses:
+        '200':
+          description: The matching offers
+          headers:
+            X-Search-Limit: { $ref: '#/components/headers/SearchLimit' }
+            X-Search-Remaining: { $ref: '#/components/headers/SearchRemaining' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchResult' }
+                  meta:
+                    type: object
+                    required: [query, current_page, per_page, total, took_ms]
+                    properties:
+                      query: { type: string, description: 'The search, whitespace collapsed' }
+                      current_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer, description: 'Matching offers in all' }
+                      took_ms: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402':
+          description: This month's searches on the plan are used up
+          headers:
+            X-Search-Limit: { $ref: '#/components/headers/SearchLimit' }
+            X-Search-Remaining: { $ref: '#/components/headers/SearchRemaining' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /webhook:
+    get:
+      operationId: webhook
+      summary: Your shop's webhook, its events and their settings
+      description: |
+        Every event type PriceBee can send: whether your plan includes it (`available`), whether it's
+        sent to you (`on`), and its settings. New event types appear here as they're added. The URL
+        and the secret are set on the partner panel's Webhooks page. Needs the `webhooks:read`
+        ability.
+      responses:
+        '200':
+          description: The webhook
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WebhookSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NoWebhook' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      operationId: updateWebhookEvents
+      summary: Switch events on and off and change their settings
+      description: |
+        Only the events and fields given change. An event your plan doesn't include can't be
+        switched on. Answers with the whole webhook, as GET does. Needs the `webhooks:write` ability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: object
+                  description: 'Per event type: "on" and any of its settings'
+                  additionalProperties:
+                    type: object
+                    properties:
+                      'on': { type: boolean }
+                    additionalProperties: { type: integer }
+              example:
+                events:
+                  price.top_entered: { 'on': true, threshold: 1 }
+                  feed.imported: { 'on': false }
+      responses:
+        '200':
+          description: The webhook, changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/WebhookSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NoWebhook' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+webhooks:
+  delivery:
+    post:
+      summary: A batch of your shop's events
+      description: |
+        Sent to the shop's webhook URL at most once a minute with up to 100 events. Verify the
+        `webhook-signature` with the webhook's secret (any Standard Webhooks library does), answer
+        any 2xx within 5 seconds, and ignore the event types you don't handle. Failed deliveries
+        are retried for about 6 hours; a retry has the same `webhook-id` and event ids.
+      parameters:
+        - { name: webhook-id, in: header, required: true, schema: { type: string } }
+        - { name: webhook-timestamp, in: header, required: true, schema: { type: string } }
+        - { name: webhook-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookDelivery' }
+      responses:
+        '200':
+          description: Received (any 2xx)
+
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: A shop API token from the partner panel
+
+  headers:
+    SearchLimit:
+      description: The plan's monthly searches
+      schema: { type: integer }
+    SearchRemaining:
+      description: Searches left this month
+      schema: { type: integer }
+
+  responses:
+    Unauthenticated:
+      description: No token, or an unknown, expired or revoked one
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The token lacks the endpoint's ability, or isn't allowed from this IP
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationFailed:
+      description: A parameter is wrong
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+    NoWebhook:
+      description: The shop has no webhook yet (add its URL in the partner panel)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many requests a minute
+      headers:
+        Retry-After:
+          description: Seconds to wait
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    PageMeta:
+      type: object
+      required: [current_page, per_page, last_page, total]
+      properties:
+        current_page: { type: integer }
+        per_page: { type: integer }
+        last_page: { type: integer }
+        total: { type: integer }
+
+    Condition:
+      type: string
+      description: |
+        Currently new, refurbished, open-box or used. Conditions can be added: treat any other
+        value as not new.
+      examples: [new, refurbished, open-box, used]
+
+    ProductPrices:
+      type: object
+      required: [product, own_offers, competitor_offers]
+      properties:
+        product:
+          type: object
+          required: [id, title, manufacturer_id, manufacturer, eans, url]
+          properties:
+            id: { type: integer }
+            title: { type: string }
+            manufacturer_id: { type: [integer, 'null'] }
+            manufacturer: { type: [string, 'null'] }
+            eans:
+              type: array
+              items: { type: string }
+            url: { type: string, description: 'The product''s PriceBee page' }
+        own_offers:
+          type: array
+          items: { $ref: '#/components/schemas/OwnOffer' }
+        competitor_offers:
+          type: array
+          description: Cheapest first
+          items: { $ref: '#/components/schemas/MarketOffer' }
+
+    OwnOffer:
+      type: object
+      required: [external_id, title, eans, condition, price, url, deactivated_at]
+      properties:
+        external_id: { type: string, description: 'The id from your feed' }
+        title: { type: string }
+        eans:
+          type: array
+          items: { type: string }
+        condition: { $ref: '#/components/schemas/Condition' }
+        price: { type: number }
+        url: { type: [string, 'null'] }
+        deactivated_at:
+          type: [string, 'null']
+          format: date-time
+          description: When it left your feed; null while active
+
+    MarketOffer:
+      type: object
+      required: [pb_id, shop_id, shop, ships_to, title, eans, condition, url, price, loyalty_price, updated_at, price_updated_at]
+      properties:
+        pb_id: { type: integer, description: 'PriceBee''s id of the offer' }
+        shop_id: { type: integer }
+        shop: { type: string }
+        ships_to:
+          type: array
+          description: Country codes the shop delivers to
+          items: { type: string }
+        title: { type: string }
+        eans:
+          type: array
+          items: { type: string }
+        condition: { $ref: '#/components/schemas/Condition' }
+        url: { type: string, description: 'A signed link through PriceBee to the offer' }
+        price: { type: number }
+        loyalty_price: { type: [number, 'null'], description: 'The price with the shop''s loyalty card' }
+        updated_at: { type: [string, 'null'], format: date-time }
+        price_updated_at: { type: [string, 'null'], format: date-time, description: 'The last price change PriceBee saw' }
+
+    SearchResult:
+      type: object
+      required: [id, external_id, title, price, url, image_url]
+      properties:
+        id: { type: integer, description: 'PriceBee''s id of the offer' }
+        external_id: { type: string, description: 'The id from your feed' }
+        title: { type: string }
+        price: { type: number, description: 'The loyalty price when there is one' }
+        url: { type: [string, 'null'] }
+        image_url: { type: [string, 'null'] }
+
+    WebhookSettings:
+      type: object
+      required: [url, active, events]
+      properties:
+        url: { type: string }
+        active: { type: boolean, description: 'Off: nothing is sent (switched off in the panel, or after deliveries kept failing)' }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/WebhookEventSetting' }
+
+    WebhookEventSetting:
+      type: object
+      required: [type, description, available, 'on', settings]
+      properties:
+        type: { type: string, examples: [feed.failed, price.top_entered] }
+        description: { type: string }
+        available: { type: boolean, description: 'Whether your plan includes it' }
+        'on': { type: boolean, description: 'Whether it is sent to you: switched on, and in your plan' }
+        settings:
+          type: object
+          description: 'Its settings by name; most events have none'
+          additionalProperties:
+            type: object
+            required: [value, min, max, description]
+            properties:
+              value: { type: integer }
+              min: { type: integer }
+              max: { type: integer }
+              description: { type: string }
+
+    WebhookDelivery:
+      type: object
+      required: [delivery_id, created_at, events]
+      properties:
+        delivery_id: { type: string, description: 'Also the webhook-id header' }
+        created_at: { type: string, format: date-time }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/WebhookEvent' }
+
+    WebhookEvent:
+      type: object
+      required: [id, type, created_at, company_id, shop, data]
+      properties:
+        id: { type: string, description: 'The same on a retry or resend; use it to skip duplicates' }
+        type:
+          type: string
+          description: Ignore types you don't handle; new ones are added over time
+          examples: [webhook.test, feed.imported, feed.failed, price.top_entered, price.top_left]
+        created_at: { type: string, format: date-time }
+        company_id: { type: integer }
+        shop:
+          type: object
+          required: [id, title]
+          properties:
+            id: { type: integer }
+            title: { type: string }
+        data:
+          description: Depends on the type
+          anyOf:
+            - $ref: '#/components/schemas/TestEventData'
+            - $ref: '#/components/schemas/FeedImportedData'
+            - $ref: '#/components/schemas/FeedFailedData'
+            - $ref: '#/components/schemas/TopPriceData'
+            - type: object
+
+    TestEventData:
+      title: webhook.test
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    FeedCounts:
+      type: object
+      required: [feed, offers_read, created, updated, unchanged, deactivated, skipped, duration_s]
+      properties:
+        feed:
+          type: object
+          required: [id, format]
+          properties:
+            id: { type: integer }
+            format: { type: string }
+        offers_read: { type: integer }
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        deactivated: { type: integer }
+        skipped: { type: integer, description: 'Invalid, too cheap or in an excluded category' }
+        duration_s: { type: number }
+
+    FeedImportedData:
+      title: feed.imported
+      $ref: '#/components/schemas/FeedCounts'
+
+    FeedFailedData:
+      title: feed.failed
+      type: object
+      description: |
+        The import didn't complete. Nothing is deactivated. For read_incomplete (the feed broke off
+        midway) the offers read before the break were imported, and the FeedCounts fields are set.
+      required: [feed, reason, error]
+      properties:
+        feed:
+          type: object
+          required: [id, format]
+          properties:
+            id: { type: integer }
+            format: { type: string }
+        reason:
+          type: string
+          description: |
+            Currently download_failed, unreadable, read_incomplete (the feed broke off midway) or
+            import_error. Reasons can be added.
+          examples: [download_failed, unreadable, read_incomplete, import_error]
+        error: { type: string, description: 'What went wrong; URLs are left out' }
+
+    TopPriceData:
+      title: price.top_entered / price.top_left
+      type: object
+      description: |
+        Your price entered (price.top_entered) or left (price.top_left) the product's N lowest
+        prices, N being the event's setting on your webhook. Shops are ranked by their cheapest new
+        offer of the product; ties share a rank.
+      required: [product, offer, threshold, rank, previous_rank, shops_count, top]
+      properties:
+        product:
+          type: object
+          required: [id, title, url]
+          properties:
+            id: { type: integer }
+            title: { type: string }
+            url: { type: string }
+        offer:
+          description: Your cheapest offer; null when you no longer sell it
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [external_id, title, price]
+              properties:
+                external_id: { type: string }
+                title: { type: string }
+                price: { type: number }
+        threshold: { type: integer, description: 'The N' }
+        rank: { type: [integer, 'null'], description: 'Null when you no longer sell it' }
+        previous_rank: { type: [integer, 'null'], description: 'Null when you didn''t sell it' }
+        shops_count: { type: integer }
+        top:
+          type: array
+          description: The shops ranked N or better, cheapest first
+          items:
+            type: object
+            required: [shop, price, rank]
+            properties:
+              shop: { type: [string, 'null'] }
+              price: { type: number }
+              rank: { type: integer }

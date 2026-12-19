@@ -1,0 +1,7 @@
+{
+    "data": [
+        {"id": 19378004, "external_id": "SKU-4471", "title": "Dyson V15 Detect Absolute", "price": 549.99, "url": "https://shop.example/dyson-v15", "image_url": "https://shop.example/img/dyson-v15.jpg"},
+        {"id": 19378005, "external_id": "SKU-4472", "title": "Dyson V12 Detect Slim", "price": 449, "url": null, "image_url": null}
+    ],
+    "meta": {"query": "dyson v15", "current_page": 1, "per_page": 20, "total": 2, "took_ms": 142}
+}

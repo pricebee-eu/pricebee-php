@@ -1,0 +1,79 @@
+{
+    "data": [
+        {
+            "product": {
+                "id": 88123,
+                "title": "Dyson V15 Detect",
+                "manufacturer_id": 12,
+                "manufacturer": "Dyson",
+                "eans": [
+                    "5025155071094"
+                ],
+                "url": "/p/dyson-v15-detect"
+            },
+            "own_offers": [
+                {
+                    "external_id": "SKU-4471",
+                    "title": "Dyson V15 Detect Absolute",
+                    "eans": [
+                        "5025155071094"
+                    ],
+                    "condition": "new",
+                    "price": 599,
+                    "url": "https://shop.example/dyson-v15",
+                    "deactivated_at": null
+                },
+                {
+                    "external_id": "SKU-4470",
+                    "title": "Dyson V15 Detect (demo)",
+                    "eans": [],
+                    "condition": "refurbished-grade-b",
+                    "price": 499,
+                    "url": null,
+                    "deactivated_at": "2026-12-01T10:00:00+00:00"
+                }
+            ],
+            "competitor_offers": [
+                {
+                    "pb_id": 501,
+                    "shop_id": 7,
+                    "shop": "rival.lt",
+                    "ships_to": [
+                        "LT",
+                        "LV"
+                    ],
+                    "title": "Dyson V15 Detect",
+                    "eans": [],
+                    "condition": "used",
+                    "url": "https://pricebee.lt/api/v1/shop/offers/501/redirect?shop=1&signature=abc",
+                    "price": 399,
+                    "loyalty_price": null,
+                    "updated_at": "2026-12-19T08:00:00+00:00",
+                    "price_updated_at": null
+                },
+                {
+                    "pb_id": 502,
+                    "shop_id": 8,
+                    "shop": "other.lt",
+                    "ships_to": [],
+                    "title": "Dyson V15 Detect Absolute",
+                    "eans": [
+                        "5025155071094"
+                    ],
+                    "condition": "new",
+                    "url": "https://pricebee.lt/api/v1/shop/offers/502/redirect?shop=1&signature=def",
+                    "price": 579,
+                    "loyalty_price": 569,
+                    "updated_at": "2026-12-19T08:00:00+00:00",
+                    "price_updated_at": "2026-12-18T21:14:00+00:00"
+                }
+            ]
+        }
+    ],
+    "meta": {
+        "current_page": 1,
+        "per_page": 100,
+        "last_page": 1,
+        "total": 1
+    }
+}

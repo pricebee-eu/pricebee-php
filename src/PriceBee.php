@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PriceBee;
+
+use GuzzleHttp\Client as HttpClient;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
+use PriceBee\MarketPrices\MarketPricesPage;
+use PriceBee\MarketPrices\ProductPrices;
+use PriceBee\Exception\ApiException;
+use PriceBee\Exception\RateLimitedException;
+use PriceBee\Exception\TransportException;
+use PriceBee\Search\SearchResults;
+use PriceBee\Webhooks\Settings\WebhookSettings;
+use Psr\Http\Message\ResponseInterface;
+
+/**
+ * The PriceBee Shop API, with a shop's API token from the partner panel.
+ *
+ *     $pricebee = new PriceBee('your-token', ['site' => 'lv']);
+ *     $results = $pricebee->search('dyson v15');
+ */
+final class PriceBee
+{
+    public const VERSION = '1.0.0';
+
+    public const DEFAULT_SITE = 'lt';
+
+    private readonly ClientInterface $http;
+
+    private readonly string $baseUrl;
+
+    /**
+     * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface}  $options
+     *     site: your country's PriceBee site, e.g. "lv" for pricebee.lv (default "lt"): the API answers on
+     *     every site, and links in its answers point to the one called;
+     *     base_url: the API's full base URL instead (testing); timeout: seconds per request (default 10);
+     *     retry_rate_limited: wait and retry once on 429 when Retry-After is at most 10 s (default true);
+     *     http_client: your own Guzzle client (its base_uri is ignored)
+     */
+    public function __construct(
+        private readonly string $token,
+        private readonly array $options = [],
+    ) {
+        $this->http = $options['http_client'] ?? new HttpClient(['timeout' => $options['timeout'] ?? 10.0]);
+        $this->baseUrl = rtrim($options['base_url'] ?? 'https://pricebee.'.($options['site'] ?? self::DEFAULT_SITE).'/api/v1/shop', '/');
+    }
+
+    /**
+     * Your shop's active offers that match a visitor's search, best match first. Each call counts
+     * towards your plan's monthly searches.
+     *
+     * @param  float|null  $minPrice  euros
+     * @param  float|null  $maxPrice  euros
+     *
+     * @throws ApiException
+     */
+    public function search(string $query, int $page = 1, int $perPage = 20, ?float $minPrice = null, ?float $maxPrice = null): SearchResults
+    {
+        $response = $this->get('search', array_filter([
+            'q' => $query,
+            'page' => $page,
+            'per_page' => $perPage,
+            'min_price' => $minPrice,
+            'max_price' => $maxPrice,
+        ], fn ($value) => $value !== null));
+
+        return SearchResults::fromResponse($this->json($response), $response);
+    }
+
+    /**
+     * Market prices: a page of your products, each with your offers and the other shops' offers,
+     * cheapest first.
+     *
+     * @throws ApiException
+     */
+    public function marketPrices(int $page = 1, int $perPage = 100): MarketPricesPage
+    {
+        return MarketPricesPage::fromArray($this->json($this->get('competitor-prices', ['page' => $page, 'per_page' => $perPage])));
+    }
+
+    /**
+     * Every product, page by page, as you iterate.
+     *
+     * @return \Generator<int, ProductPrices>
+     *
+     * @throws ApiException
+     */
+    public function allMarketPrices(int $perPage = 100): \Generator
+    {
+        $page = 1;
+        do {
+            $result = $this->marketPrices($page, $perPage);
+            yield from $result->products;
+            $page++;
+        } while ($page <= $result->lastPage);
+    }
+
+    /**
+     * Your shop's webhook: its URL, whether it's on, and every event type PriceBee can send, with
+     * whether your plan includes it, whether it's on and its settings. Needs a token with
+     * webhooks:read.
+     *
+     * @throws ApiException
+     */
+    public function webhook(): WebhookSettings
+    {
+        return WebhookSettings::fromArray($this->json($this->get('webhook', []))['data']);
+    }
+
+    /**
+     * Switches events on and off and changes their settings; the events and fields not given stay
+     * as they are. Needs a token with webhooks:write.
+     *
+     *     $pricebee->updateWebhookEvents([
+     *         'price.top_entered' => ['on' => true, 'threshold' => 1],
+     *         'feed.imported' => ['on' => false],
+     *     ]);
+     *
+     * @param  array<string, array<string, bool|int>>  $events
+     *
+     * @throws ApiException
+     */
+    public function updateWebhookEvents(array $events): WebhookSettings
+    {
+        return WebhookSettings::fromArray($this->json($this->send('PATCH', 'webhook', [], ['events' => $events]))['data']);
+    }
+
+    /** @param  array<string, scalar>  $query */
+    private function get(string $path, array $query): ResponseInterface
+    {
+        return $this->send('GET', $path, $query);
+    }
+
+    /**
+     * @param  array<string, scalar>  $query
+     * @param  array<string, mixed>|null  $json
+     */
+    private function send(string $method, string $path, array $query, ?array $json = null): ResponseInterface
+    {
+        $retried = false;
+        while (true) {
+            try {
+                $response = $this->http->request($method, $this->baseUrl.'/'.$path, [
+                    'query' => $query,
+                    'headers' => [
+                        'Authorization' => 'Bearer '.$this->token,
+                        'Accept' => 'application/json',
+                        'User-Agent' => 'pricebee-php/'.self::VERSION,
+                    ],
+                    'http_errors' => false,
+                ] + ($json === null ? [] : ['json' => $json]));
+            } catch (GuzzleException $e) {
+                throw new TransportException('Could not reach PriceBee: '.$e->getMessage(), 0, $e);
+            }
+
+            if ($response->getStatusCode() < 400) {
+                return $response;
+            }
+
+            $exception = ApiException::fromResponse($response);
+            if ($exception instanceof RateLimitedException && ! $retried && ($this->options['retry_rate_limited'] ?? true)
+                && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
+                $retried = true;
+                sleep(max(1, $exception->retryAfter));
+
+                continue;
+            }
+
+            throw $exception;
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function json(ResponseInterface $response): array
+    {
+        $data = json_decode((string) $response->getBody(), true);
+        if (! is_array($data)) {
+            throw new ApiException('PriceBee answered with something other than JSON', $response->getStatusCode());
+        }
+
+        return $data;
+    }
+}

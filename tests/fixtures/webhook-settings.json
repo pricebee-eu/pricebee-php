@@ -1,0 +1,13 @@
+{
+    "data": {
+        "url": "https://shop.example/pricebee",
+        "active": true,
+        "events": [
+            {"type": "feed.imported", "description": "A feed was imported in full.", "available": true, "on": false, "settings": {}},
+            {"type": "feed.failed", "description": "A feed import didn't complete.", "available": true, "on": true, "settings": {}},
+            {"type": "price.top_entered", "description": "Your price entered the product's N lowest prices.", "available": true, "on": true, "settings": {"threshold": {"value": 1, "min": 1, "max": 10, "description": "N: the product's N lowest prices."}}},
+            {"type": "price.top_left", "description": "Your price left the product's N lowest prices.", "available": true, "on": true, "settings": {"threshold": {"value": 3, "min": 1, "max": 10, "description": "N: the product's N lowest prices."}}},
+            {"type": "plan.searches_low", "description": "An event type this client version doesn't know.", "available": false, "on": false, "settings": {}}
+        ]
+    }
+}
