@@ -72,6 +72,32 @@ All prices are in euros, VAT included. An offer's `condition` is a string, curre
 `refurbished`, `open-box` or `used`; more can be added, so check `isNew()` or compare strings
 rather than assuming the list is complete.
 
+## Taking offers down at once
+
+When an offer sells out, take it off PriceBee straight away instead of waiting for your next feed
+import, so nobody clicks through to an empty shelf. Needs a token allowed **Offer availability**
+(free on every plan).
+
+```php
+$changes = $pricebee->deactivateOffers(['SKU-4471', 'SKU-4472'], holdHours: 6);
+
+foreach ($changes as $externalId => $change) {
+    // $change->result: deactivated, already_inactive or not_found; $change->heldUntil
+}
+```
+
+The offers stay down for the hold, even if your feed still lists them: 12 hours unless you set
+`holdHours` and/or `holdMinutes` (they add up; 0 leaves it to the next import; 7 days at most). Set
+it to how often your feed is refreshed. After the hold, your feed decides again, so take the product
+out of your feed too, or bring it back:
+
+```php
+$pricebee->activateOffers(['SKU-4471']); // back in stock: activated at once
+```
+
+`activateOffers()` brings back only what you took down: an offer your feed dropped stays down
+(`not_held`). Up to 500 ids a call.
+
 ## Errors
 
 Every API error is a `PriceBee\Exception\ApiException` with PriceBee's message, so catching that

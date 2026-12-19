@@ -8,7 +8,7 @@ info:
     answers on every site; call your own country's, so links in the answers point to it. Create a token for a shop
     in the partner panel (API page) and send it as `Authorization: Bearer <token>`. A token is
     allowed only the abilities chosen when it was created (`stats:read`, `search:read`,
-    `webhooks:read`, `webhooks:write`), and optionally only from listed IPs.
+    `webhooks:read`, `webhooks:write`, `offers:write`), and optionally only from listed IPs.
 
     Prices are in euros, VAT included.
 
@@ -122,6 +122,97 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /offers/deactivate:
+    post:
+      operationId: deactivateOffers
+      summary: Take offers off PriceBee at once, e.g. when they sell out
+      description: |
+        By the ids from your feed, up to 500 a call. They disappear from PriceBee at once and stay
+        down for the hold (12 hours unless you set one; hours and minutes add up, 7 days at most):
+        imports in between still update them but leave them down, so a feed that hasn't caught up
+        can't bring them back. After the hold, your feed decides again. A hold of 0 leaves it to the
+        next import. Calling again replaces the hold. Needs the `offers:write` ability; free on every
+        plan; 60 calls a minute.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_ids]
+              properties:
+                external_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { type: string }
+                hold_hours: { type: integer, minimum: 0, maximum: 168 }
+                hold_minutes: { type: integer, minimum: 0, maximum: 10080 }
+            example: { external_ids: [SKU-1, SKU-2], hold_hours: 1, hold_minutes: 30 }
+      responses:
+        '200':
+          description: 'Per id: deactivated, already_inactive or not_found, and when the hold ends'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [result]
+                      properties:
+                        result: { type: string, description: 'Currently deactivated, already_inactive or not_found' }
+                        held_until: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /offers/activate:
+    post:
+      operationId: activateOffers
+      summary: Bring back offers you took down
+      description: |
+        Undoes /offers/deactivate: an offer still held down comes back at once and its hold is gone.
+        An offer your feed dropped stays down (not_held): your feed is what you sell. Needs the
+        `offers:write` ability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_ids]
+              properties:
+                external_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { type: string }
+      responses:
+        '200':
+          description: 'Per id: activated, already_active, not_held or not_found'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [result]
+                      properties:
+                        result: { type: string, description: 'Currently activated, already_active, not_held or not_found' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }

@@ -1,0 +1,7 @@
+{
+    "data": {
+        "SKU-1": {"result": "deactivated", "held_until": "2026-12-20T22:00:00Z"},
+        "SKU-2": {"result": "already_inactive", "held_until": "2026-12-20T22:00:00Z"},
+        "NOPE": {"result": "not_found"}
+    }
+}

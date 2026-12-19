@@ -1,0 +1,8 @@
+{
+    "data": {
+        "SKU-1": {"result": "activated"},
+        "SKU-2": {"result": "not_held"},
+        "SKU-3": {"result": "already_active"},
+        "NOPE": {"result": "not_found"}
+    }
+}

@@ -12,6 +12,7 @@ use PriceBee\MarketPrices\ProductPrices;
 use PriceBee\Exception\ApiException;
 use PriceBee\Exception\RateLimitedException;
 use PriceBee\Exception\TransportException;
+use PriceBee\Offers\OfferChanges;
 use PriceBee\Search\SearchResults;
 use PriceBee\Webhooks\Settings\WebhookSettings;
 use Psr\Http\Message\ResponseInterface;
@@ -24,7 +25,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.0.1';
+    public const VERSION = '1.1.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -96,6 +97,42 @@ final class PriceBee
             yield from $result->products;
             $page++;
         } while ($page <= $result->lastPage);
+    }
+
+    /**
+     * Takes offers off PriceBee at once, e.g. when they sell out, by the ids from your feed (up to
+     * 500 a call). They stay down for the hold, even if your feed still lists them: 12 hours unless
+     * you set one (hours and minutes add up; 0 leaves it to the next import; 7 days at most). After
+     * the hold, your feed decides again. Needs a token with offers:write.
+     *
+     * @param  list<string>  $externalIds
+     *
+     * @throws ApiException
+     */
+    public function deactivateOffers(array $externalIds, ?int $holdHours = null, ?int $holdMinutes = null): OfferChanges
+    {
+        $body = ['external_ids' => array_values($externalIds)];
+        if ($holdHours !== null) {
+            $body['hold_hours'] = $holdHours;
+        }
+        if ($holdMinutes !== null) {
+            $body['hold_minutes'] = $holdMinutes;
+        }
+
+        return OfferChanges::fromArray($this->json($this->send('POST', 'offers/deactivate', [], $body))['data']);
+    }
+
+    /**
+     * Brings back offers you took down with deactivateOffers(): those still held come back at once.
+     * An offer your feed dropped stays down (not_held). Needs a token with offers:write.
+     *
+     * @param  list<string>  $externalIds
+     *
+     * @throws ApiException
+     */
+    public function activateOffers(array $externalIds): OfferChanges
+    {
+        return OfferChanges::fromArray($this->json($this->send('POST', 'offers/activate', [], ['external_ids' => array_values($externalIds)]))['data']);
     }
 
     /**

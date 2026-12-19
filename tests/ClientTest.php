@@ -170,6 +170,31 @@ final class ClientTest extends TestCase
         $this->assertSame(['events' => ['price.top_entered' => ['on' => true, 'threshold' => 1], 'feed.imported' => ['on' => false]]], json_decode((string) $request->getBody(), true));
     }
 
+    public function test_offers_are_deactivated_with_a_hold_and_activated(): void
+    {
+        $client = $this->client([new Response(200, [], $this->fixture('offers-deactivate.json')), new Response(200, [], $this->fixture('offers-activate.json'))]);
+
+        $down = $client->deactivateOffers(['SKU-1', 'SKU-2', 'NOPE'], holdHours: 1, holdMinutes: 30);
+        $request = $this->sent[0]['request'];
+        $this->assertSame(['POST', 'https://pricebee.lt/api/v1/shop/offers/deactivate'], [$request->getMethod(), (string) $request->getUri()]);
+        $this->assertSame(['external_ids' => ['SKU-1', 'SKU-2', 'NOPE'], 'hold_hours' => 1, 'hold_minutes' => 30], json_decode((string) $request->getBody(), true));
+        $this->assertSame(['deactivated', true], [$down->get('SKU-1')?->result, $down->get('SKU-1')?->changed()]);
+        $this->assertSame('2026-12-20T22:00:00+00:00', $down->get('SKU-1')?->heldUntil?->format(DATE_ATOM));
+        $this->assertSame(['NOPE'], $down->notFound());
+
+        $up = $client->activateOffers(['SKU-1', 'SKU-2', 'SKU-3', 'NOPE']);
+        $this->assertSame(['external_ids' => ['SKU-1', 'SKU-2', 'SKU-3', 'NOPE']], json_decode((string) $this->sent[1]['request']->getBody(), true));
+        $this->assertSame(['activated', 'not_held', 'already_active', 'not_found'], array_map(fn ($change) => $change->result, array_values($up->changes)));
+        $this->assertNull($up->get('SKU-1')?->heldUntil);
+    }
+
+    public function test_without_a_hold_given_the_server_default_applies(): void
+    {
+        $this->client([new Response(200, [], $this->fixture('offers-deactivate.json'))])->deactivateOffers(['SKU-1']);
+
+        $this->assertSame(['external_ids' => ['SKU-1']], json_decode((string) $this->sent[0]['request']->getBody(), true));
+    }
+
     public function test_no_answer_is_a_transport_exception(): void
     {
         $this->expectException(TransportException::class);

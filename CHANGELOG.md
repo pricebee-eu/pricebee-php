@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- `deactivateOffers()` and `activateOffers()`: take offers off PriceBee at once (with a hold, in hours and/or minutes) and bring them back. Needs the `offers:write` token ability.
+
 ## 1.0.1
 
 - The User-Agent carries the PHP version too: `pricebee-php/1.0.1 PHP/8.3.4`.
