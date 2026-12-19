@@ -1,0 +1,15 @@
+{
+    "data": [
+        {
+            "id": 875,
+            "format": "google_xml",
+            "active": true,
+            "last_imported_at": "2026-12-20T12:00:00Z",
+            "imports": [
+                {"at": "2026-12-20T12:00:00Z", "status": "failed", "reason": "download_failed", "error": "HTTP 404 for [url]", "offers_read": null, "created": null, "updated": null, "unchanged": null, "deactivated": null, "skipped": null, "duration_s": null},
+                {"at": "2026-12-20T08:00:00Z", "status": "imported", "reason": null, "error": null, "offers_read": 1200, "created": 10, "updated": 150, "unchanged": 1030, "deactivated": 4, "skipped": 6, "duration_s": 42.5}
+            ]
+        },
+        {"id": 876, "format": "kaina24", "active": false, "last_imported_at": null, "imports": []}
+    ]
+}

@@ -12,6 +12,7 @@ use PriceBee\MarketPrices\ProductPrices;
 use PriceBee\Exception\ApiException;
 use PriceBee\Exception\RateLimitedException;
 use PriceBee\Exception\TransportException;
+use PriceBee\Feeds\Feed;
 use PriceBee\Offers\OfferChanges;
 use PriceBee\Search\SearchResults;
 use PriceBee\Webhooks\Settings\WebhookSettings;
@@ -25,7 +26,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.2.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -97,6 +98,19 @@ final class PriceBee
             yield from $result->products;
             $page++;
         } while ($page <= $result->lastPage);
+    }
+
+    /**
+     * Your shop's feeds, each with its last 10 import runs: when, whether the whole feed was read,
+     * the offer counts and why a run failed. Needs a token with feeds:read.
+     *
+     * @return list<Feed>
+     *
+     * @throws ApiException
+     */
+    public function feeds(): array
+    {
+        return array_map(Feed::fromArray(...), $this->json($this->get('feeds', []))['data']);
     }
 
     /**

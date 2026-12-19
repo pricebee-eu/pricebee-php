@@ -34,7 +34,8 @@ final class SpecTest extends TestCase
         $validator->validate(new OperationAddress('/webhook', 'patch'), new Response(200, $headers, $this->json('webhook-settings.json')));
         $validator->validate(new OperationAddress('/offers/deactivate', 'post'), new Response(200, $headers, $this->json('offers-deactivate.json')));
         $validator->validate(new OperationAddress('/offers/activate', 'post'), new Response(200, $headers, $this->json('offers-activate.json')));
-        $this->addToAssertionCount(6);
+        $validator->validate(new OperationAddress('/feeds', 'get'), new Response(200, $headers, $this->json('feeds.json')));
+        $this->addToAssertionCount(7);
     }
 
     public function test_the_webhook_fixture_matches_the_spec(): void

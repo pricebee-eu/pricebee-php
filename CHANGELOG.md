@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- `feeds()`: your feeds with their last 10 import runs (status, failure reason, offer counts). Needs the `feeds:read` token ability.
+
 ## 1.1.0
 
 - `deactivateOffers()` and `activateOffers()`: take offers off PriceBee at once (with a hold, in hours and/or minutes) and bring them back. Needs the `offers:write` token ability.
