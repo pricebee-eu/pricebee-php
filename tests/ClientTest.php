@@ -46,6 +46,7 @@ final class ClientTest extends TestCase
 
         $request = $this->sent[0]['request'];
         $this->assertSame('Bearer test-token', $request->getHeaderLine('Authorization'));
+        $this->assertSame('pricebee-php/'.PriceBee::VERSION.' PHP/'.PHP_VERSION, $request->getHeaderLine('User-Agent'));
         $this->assertSame('https://pricebee.lt/api/v1/shop/search', (string) $request->getUri()->withQuery(''));
         parse_str($request->getUri()->getQuery(), $query);
         $this->assertSame(['q' => 'dyson v15', 'page' => '1', 'per_page' => '20', 'max_price' => '600'], $query);
