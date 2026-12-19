@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- The User-Agent carries the PHP version too: `pricebee-php/1.0.1 PHP/8.3.4`.
+- Tests, CI and PHPUnit files are no longer part of the installed package.
+
 ## 1.0.0
 
 - The `site` option: `lt`, `lv`, `ee` or `es`, the PriceBee site to call.

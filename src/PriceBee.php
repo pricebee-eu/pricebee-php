@@ -24,7 +24,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.0.1';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -148,7 +148,8 @@ final class PriceBee
                     'headers' => [
                         'Authorization' => 'Bearer '.$this->token,
                         'Accept' => 'application/json',
-                        'User-Agent' => 'pricebee-php/'.self::VERSION,
+                        // The PHP version too, so PriceBee knows which ones its clients still run
+                        'User-Agent' => 'pricebee-php/'.self::VERSION.' PHP/'.PHP_VERSION,
                     ],
                     'http_errors' => false,
                 ] + ($json === null ? [] : ['json' => $json]));
