@@ -100,6 +100,27 @@ final class ClientTest extends TestCase
         $this->assertSame([], $insights->unclicked);
     }
 
+    public function test_offers_come_typed_and_all_offers_follows_the_cursor(): void
+    {
+        $last = json_decode($this->fixture('offers.json'), true);
+        $last['meta']['next_cursor'] = null;
+        $client = $this->client([new Response(200, [], $this->fixture('offers.json')), new Response(200, [], json_encode($last))]);
+
+        $offers = iterator_to_array($client->allOffers('active', 2), false);
+
+        parse_str($this->sent[0]['request']->getUri()->getQuery(), $first);
+        parse_str($this->sent[1]['request']->getUri()->getQuery(), $second);
+        $this->assertSame(['status' => 'active', 'per_page' => '2'], $first);
+        $this->assertSame('8666040', $second['cursor']);
+        $this->assertCount(4, $offers);
+        $this->assertSame(['SKU-2', false, 449.0, '2026-12-20T22:00:00+00:00'], [$offers[0]->externalId, $offers[0]->active, $offers[0]->price, $offers[0]->heldUntil?->format('c')]);
+        $this->assertTrue($offers[1]->matched);
+
+        $page = $this->client([new Response(200, [], $this->fixture('offers.json'))])->offers(externalIds: ['SKU-1', 'SKU-2']);
+        $this->assertSame([184, 180, 4, 1, '8666040'], [$page->countAll, $page->countActive, $page->countInactive, $page->countHeld, $page->nextCursor]);
+        $this->assertStringContainsString('external_ids%5B0%5D=SKU-1', $this->sent[2]['request']->getUri()->getQuery());
+    }
+
     public function test_me_says_whose_token_it_is(): void
     {
         $me = $this->client([new Response(200, [], $this->fixture('me.json'))])->me();

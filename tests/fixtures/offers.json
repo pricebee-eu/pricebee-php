@@ -1,0 +1,7 @@
+{
+    "data": [
+        {"external_id": "SKU-2", "feed_id": 817, "title": "Dyson V12 Detect Slim", "price": 449, "url": "https://shop.example/dyson-v12", "image_url": null, "active": false, "deactivated_at": "2026-12-20T10:00:00Z", "held_until": "2026-12-20T22:00:00Z", "matched": false, "first_imported_at": "2026-12-01T08:00:00Z", "updated_at": "2026-12-20T10:00:00Z"},
+        {"external_id": "SKU-1", "feed_id": 817, "title": "Dyson V15 Detect Absolute", "price": 549.99, "url": "https://shop.example/dyson-v15", "image_url": "https://shop.example/img/dyson-v15.jpg", "active": true, "deactivated_at": null, "held_until": null, "matched": true, "first_imported_at": "2026-12-01T08:00:00Z", "updated_at": "2026-12-19T08:00:00Z"}
+    ],
+    "meta": {"next_cursor": "8666040", "counts": {"all": 184, "active": 180, "inactive": 4, "held": 1}}
+}

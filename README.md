@@ -135,6 +135,14 @@ $pricebee->activateOffers(['SKU-4471']); // back in stock: activated at once
 
 ## Feeds
 
+Your offers as PriceBee has them (a token allowed **Your offers**):
+
+```php
+foreach ($pricebee->allOffers('inactive') as $offer) {
+    echo $offer->externalId, ' ', $offer->heldUntil?->format('c') ?? 'dropped by the feed', PHP_EOL;
+}
+```
+
 Your feeds and how their recent imports went: when, whether the whole feed was read, the offer
 counts, and why a run failed. Needs a token allowed **Feed status** (free on every plan).
 

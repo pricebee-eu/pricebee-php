@@ -8,7 +8,7 @@ info:
     answers on every site; call your own country's, so links in the answers point to it. Create a token for a shop
     in the partner panel (API page) and send it as `Authorization: Bearer <token>`. A token is
     allowed only the abilities chosen when it was created (`stats:read`, `search:read`,
-    `webhooks:read`, `webhooks:write`, `offers:write`, `feeds:read`), and optionally only from listed IPs.
+    `webhooks:read`, `webhooks:write`, `offers:read`, `offers:write`, `feeds:read`), and optionally only from listed IPs.
 
     Prices are in euros, VAT included.
 
@@ -296,6 +296,62 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /offers:
+    get:
+      operationId: offers
+      summary: Your offers as PriceBee has them
+      description: |
+        Your offers from your feeds, newest first: price, whether they're shown, held down through
+        /offers/deactivate, and matched to a product page. Paged by a cursor: pass the answer's
+        `meta.next_cursor` to get the next page (null at the end). Look offers up by your feed ids
+        with `external_ids[]`. Needs the `offers:read` ability (`offers:write` includes it); free.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, active, inactive], default: all }
+        - name: external_ids[]
+          in: query
+          description: Only these offers, by the ids from your feed (up to 100)
+          schema: { type: array, maxItems: 100, items: { type: string, maxLength: 191 } }
+          style: form
+          explode: true
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          description: The previous page's meta.next_cursor
+          schema: { type: string, pattern: '^[0-9]+$' }
+      responses:
+        '200':
+          description: A page of offers, with the shop's counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ShopOffer' }
+                  meta:
+                    type: object
+                    required: [next_cursor, counts]
+                    properties:
+                      next_cursor: { type: [string, 'null'] }
+                      counts:
+                        type: object
+                        required: [all, active, inactive, held]
+                        properties:
+                          all: { type: integer }
+                          active: { type: integer }
+                          inactive: { type: integer }
+                          held: { type: integer, description: 'Held down through /offers/deactivate right now' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /offers/deactivate:
     post:
       operationId: deactivateOffers
@@ -555,6 +611,23 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    ShopOffer:
+      type: object
+      required: [external_id, feed_id, title, price, url, image_url, active, deactivated_at, held_until, matched, first_imported_at, updated_at]
+      properties:
+        external_id: { type: string, description: 'The id from your feed' }
+        feed_id: { type: [integer, 'null'] }
+        title: { type: string }
+        price: { type: number, description: 'In euros, VAT included' }
+        url: { type: [string, 'null'] }
+        image_url: { type: [string, 'null'] }
+        active: { type: boolean, description: 'Shown on PriceBee' }
+        deactivated_at: { type: [string, 'null'], format: date-time, description: 'When it was taken down: your feed dropped it, or /offers/deactivate' }
+        held_until: { type: [string, 'null'], format: date-time, description: 'Kept down through /offers/deactivate until then' }
+        matched: { type: boolean, description: 'Shown on a PriceBee product page, next to other shops' }
+        first_imported_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
     SearchQueryStats:
       type: object
       required: [query, searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, last_searched_at, searches_by_role]

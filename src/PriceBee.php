@@ -14,7 +14,9 @@ use PriceBee\Exception\ApiException;
 use PriceBee\Exception\RateLimitedException;
 use PriceBee\Exception\TransportException;
 use PriceBee\Feeds\Feed;
+use PriceBee\Offers\Offer;
 use PriceBee\Offers\OfferChanges;
+use PriceBee\Offers\OffersPage;
 use PriceBee\Search\SearchInsights;
 use PriceBee\Search\SearchResults;
 use PriceBee\Webhooks\Settings\WebhookSettings;
@@ -28,7 +30,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.6.0';
+    public const VERSION = '1.7.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -149,6 +151,42 @@ final class PriceBee
             yield from $result->products;
             $page++;
         } while ($page <= $result->lastPage);
+    }
+
+    /**
+     * A page of your offers as PriceBee has them, newest first (up to 100), with your counts. Pass
+     * $page->nextCursor as $cursor for the next page. Needs offers:read (offers:write includes it).
+     *
+     * @param  string  $status  'all', 'active' or 'inactive'
+     * @param  list<string>  $externalIds  only these, by the ids from your feed (up to 100)
+     *
+     * @throws ApiException
+     */
+    public function offers(string $status = 'all', array $externalIds = [], int $perPage = 50, ?string $cursor = null): OffersPage
+    {
+        return OffersPage::fromArray($this->json($this->get('offers', array_filter([
+            'status' => $status,
+            'external_ids' => $externalIds === [] ? null : array_values($externalIds),
+            'per_page' => $perPage,
+            'cursor' => $cursor,
+        ], fn ($value) => $value !== null))));
+    }
+
+    /**
+     * Every one of your offers, a page at a time as you iterate
+     *
+     * @return \Generator<int, Offer>
+     *
+     * @throws ApiException
+     */
+    public function allOffers(string $status = 'all', int $perPage = 100): \Generator
+    {
+        $cursor = null;
+        do {
+            $page = $this->offers($status, perPage: $perPage, cursor: $cursor);
+            yield from $page->offers;
+            $cursor = $page->nextCursor;
+        } while ($cursor !== null);
     }
 
     /**
