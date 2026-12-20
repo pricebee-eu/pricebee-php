@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0
+
+- `offers()` and `allOffers()`: your offers as PriceBee has them (price, shown or not, held down, matched), newest first, paged by a cursor, with your counts. Needs the `offers:read` token ability (`offers:write` includes it).
+
 ## 1.6.0
 
 - `search(..., role: 'fallback')`: the role PriceBee's search plays on your site (`primary`, `fallback`, or a newer one), so insights can tell them apart; `$insights->searchesByRole`, `searchInsights($days, role: 'fallback')` and each query's `searchesByRole`.
