@@ -26,7 +26,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.2.0';
+    public const VERSION = '1.3.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -35,12 +35,13 @@ final class PriceBee
     private readonly string $baseUrl;
 
     /**
-     * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface}  $options
+     * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface, user_agent?: string}  $options
      *     site: your country's PriceBee site, e.g. "lv" for pricebee.lv (default "lt"): the API answers on
      *     every site, and links in its answers point to the one called;
      *     base_url: the API's full base URL instead (testing); timeout: seconds per request (default 10);
      *     retry_rate_limited: wait and retry once on 429 when Retry-After is at most 10 s (default true);
-     *     http_client: your own Guzzle client (its base_uri is ignored)
+     *     http_client: your own Guzzle client (its base_uri is ignored);
+     *     user_agent: added to the User-Agent, e.g. "my-shop-sync/2.1" (the framework packages add theirs)
      */
     public function __construct(
         private readonly string $token,
@@ -199,8 +200,7 @@ final class PriceBee
                     'headers' => [
                         'Authorization' => 'Bearer '.$this->token,
                         'Accept' => 'application/json',
-                        // The PHP version too, so PriceBee knows which ones its clients still run
-                        'User-Agent' => 'pricebee-php/'.self::VERSION.' PHP/'.PHP_VERSION,
+                        'User-Agent' => $this->userAgent(),
                     ],
                     'http_errors' => false,
                 ] + ($json === null ? [] : ['json' => $json]));
@@ -223,6 +223,12 @@ final class PriceBee
 
             throw $exception;
         }
+    }
+
+    /** pricebee-php/1.3.0 PHP/8.3.4, then the user_agent option: which clients, PHP and frameworks shops still run */
+    private function userAgent(): string
+    {
+        return trim('pricebee-php/'.self::VERSION.' PHP/'.PHP_VERSION.' '.($this->options['user_agent'] ?? ''));
     }
 
     /** @return array<string, mixed> */

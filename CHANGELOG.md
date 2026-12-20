@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- The `user_agent` option: words added to the User-Agent to name your integration; the Laravel and Symfony packages add theirs and the framework's version.
+
 ## 1.2.0
 
 - `feeds()`: your feeds with their last 10 import runs (status, failure reason, offer counts). Needs the `feeds:read` token ability.

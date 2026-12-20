@@ -146,8 +146,10 @@ try {
 }
 ```
 
-Other options: `timeout` (seconds, default 10), `http_client` (your own Guzzle client) and
-`base_url` (the API's full base URL instead of `site`, for testing).
+Other options: `timeout` (seconds, default 10), `http_client` (your own Guzzle client),
+`base_url` (the API's full base URL instead of `site`, for testing) and `user_agent`: words added to
+the client's User-Agent (`pricebee-php/1.3.0 PHP/8.3.4`) to name your integration, e.g.
+`'my-shop-sync/2.1'`. It helps PriceBee help you when something goes wrong.
 
 ## Webhooks
 
