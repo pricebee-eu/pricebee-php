@@ -9,6 +9,7 @@ use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use PriceBee\MarketPrices\MarketPricesPage;
 use PriceBee\MarketPrices\ProductPrices;
+use PriceBee\Account\Me;
 use PriceBee\Exception\ApiException;
 use PriceBee\Exception\RateLimitedException;
 use PriceBee\Exception\TransportException;
@@ -26,7 +27,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.3.0';
+    public const VERSION = '1.4.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -57,10 +58,12 @@ final class PriceBee
      *
      * @param  float|null  $minPrice  euros
      * @param  float|null  $maxPrice  euros
+     * @param  string|null  $visitorId  who searched, as an opaque hash: see visitorId()
+     * @param  bool  $trackClicks  you'll report clicks on these results (searchClick())
      *
      * @throws ApiException
      */
-    public function search(string $query, int $page = 1, int $perPage = 20, ?float $minPrice = null, ?float $maxPrice = null): SearchResults
+    public function search(string $query, int $page = 1, int $perPage = 20, ?float $minPrice = null, ?float $maxPrice = null, ?string $visitorId = null, bool $trackClicks = false): SearchResults
     {
         $response = $this->get('search', array_filter([
             'q' => $query,
@@ -68,9 +71,39 @@ final class PriceBee
             'per_page' => $perPage,
             'min_price' => $minPrice,
             'max_price' => $maxPrice,
+            'visitor_id' => $visitorId,
+            'track_clicks' => $trackClicks ? 1 : null,
         ], fn ($value) => $value !== null));
 
         return SearchResults::fromResponse($this->json($response), $response);
+    }
+
+    /**
+     * Tells PriceBee a visitor opened one of a search's results ($results->searchId, from the last
+     * 24 hours): which searches lead somewhere. Call it from your server, never the browser, so the
+     * token stays secret. Free: not one of your plan's searches.
+     *
+     * @param  int|null  $position  the result's place in the results, 1 for the first (counted across pages)
+     *
+     * @throws ApiException
+     */
+    public function searchClick(int $searchId, string $externalId, ?int $position = null): void
+    {
+        $this->send('POST', 'search/clicks', [], array_filter([
+            'search_id' => $searchId,
+            'external_id' => $externalId,
+            'position' => $position,
+        ], fn ($value) => $value !== null));
+    }
+
+    /**
+     * A search's visitor_id: your own id for the visitor (a session or customer id) hashed with a
+     * secret of yours, so PriceBee can tell one visitor's searches from another's without learning
+     * who they are.
+     */
+    public static function visitorId(string $id, string $secret): string
+    {
+        return hash_hmac('sha256', $id, $secret);
     }
 
     /**
@@ -99,6 +132,17 @@ final class PriceBee
             yield from $result->products;
             $page++;
         } while ($page <= $result->lastPage);
+    }
+
+    /**
+     * Who the token is: its shop and company, what it may do ($me->can('search:read')), and the
+     * plan's searches this month. Any valid token; free, not a search. Good for checking a token.
+     *
+     * @throws ApiException
+     */
+    public function me(): Me
+    {
+        return Me::fromArray($this->json($this->get('me', []))['data']);
     }
 
     /**

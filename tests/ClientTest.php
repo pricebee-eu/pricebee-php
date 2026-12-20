@@ -59,6 +59,44 @@ final class ClientTest extends TestCase
         $this->assertNull($results->results[1]->imageUrl);
     }
 
+    public function test_search_sends_a_hashed_visitor_id(): void
+    {
+        $visitor = PriceBee::visitorId('woo-session-42', 'shop-secret');
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $visitor);
+        $this->assertNotSame($visitor, PriceBee::visitorId('woo-session-42', 'other-secret'));
+
+        $this->client([new Response(200, [], $this->fixture('search.json'))])->search('dyson', visitorId: $visitor);
+
+        parse_str($this->sent[0]['request']->getUri()->getQuery(), $query);
+        $this->assertSame($visitor, $query['visitor_id']);
+    }
+
+    public function test_a_click_on_a_result_is_posted_with_its_search(): void
+    {
+        $client = $this->client([new Response(200, [], $this->fixture('search.json')), new Response(204)]);
+        $results = $client->search('dyson', trackClicks: true);
+        parse_str($this->sent[0]['request']->getUri()->getQuery(), $query);
+        $this->assertSame('1', $query['track_clicks']);
+        $this->assertSame(18342, $results->searchId);
+
+        $client->searchClick($results->searchId, 'SKU-4471', 1);
+
+        $request = $this->sent[1]['request'];
+        $this->assertSame(['POST', 'https://pricebee.lt/api/v1/shop/search/clicks'], [$request->getMethod(), (string) $request->getUri()]);
+        $this->assertSame(['search_id' => 18342, 'external_id' => 'SKU-4471', 'position' => 1], json_decode((string) $request->getBody(), true));
+    }
+
+    public function test_me_says_whose_token_it_is(): void
+    {
+        $me = $this->client([new Response(200, [], $this->fixture('me.json'))])->me();
+
+        $this->assertSame('https://pricebee.lt/api/v1/shop/me', (string) $this->sent[0]['request']->getUri());
+        $this->assertSame([1233, 'Demo parduotuvė', 1402, 'WooCommerce'], [$me->shopId, $me->shopTitle, $me->companyId, $me->tokenName]);
+        $this->assertTrue($me->can('search:read'));
+        $this->assertFalse($me->can('offers:write'));
+        $this->assertSame([54, 446], [$me->searchesUsed, $me->searchesLeft()]);
+    }
+
     public function test_the_user_agent_says_the_client_php_and_what_the_app_adds(): void
     {
         $search = new Response(200, [], $this->fixture('search.json'));

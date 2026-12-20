@@ -18,6 +18,8 @@ info:
 
     Webhooks (see `webhooks`) are signed the Standard Webhooks way (https://www.standardwebhooks.com).
 
+    `GET /me` checks a token: whose it is, what it may do, and the searches left this month.
+
     Readable docs: https://pricebee.lt/api/docs. Official libraries: pricebee/pricebee-php,
     pricebee/pricebee-laravel-php and pricebee/pricebee-symfony on Packagist.
   contact:
@@ -33,6 +35,57 @@ security:
   - token: []
 
 paths:
+  /me:
+    get:
+      operationId: me
+      summary: Who the token is
+      description: |
+        The token's shop and company, what the token may do, and the plan's searches this month: to
+        check a token, or show usage, without spending a search. Any valid token, whatever its
+        abilities; free.
+      responses:
+        '200':
+          description: The token's shop, company, abilities and plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [shop, company, token, plan]
+                    properties:
+                      shop:
+                        type: object
+                        required: [id, title, active]
+                        properties:
+                          id: { type: integer }
+                          title: { type: string }
+                          active: { type: boolean }
+                      company:
+                        type: [object, 'null']
+                        required: [id, title]
+                        properties:
+                          id: { type: integer }
+                          title: { type: string }
+                      token:
+                        type: [object, 'null']
+                        required: [name, abilities]
+                        properties:
+                          name: { type: string }
+                          abilities: { type: array, items: { type: string }, description: 'e.g. search:read; more can be added' }
+                      plan:
+                        type: object
+                        required: [title, monthly_searches, searches_used]
+                        properties:
+                          title: { type: string }
+                          monthly_searches: { type: integer }
+                          searches_used: { type: integer, description: 'This month, company-wide' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /competitor-prices:
     get:
       operationId: marketPrices
@@ -92,6 +145,20 @@ paths:
         - name: max_price
           in: query
           schema: { type: number, minimum: 0 }
+        - name: visitor_id
+          in: query
+          description: |
+            Optional. Your own id for the visitor who searched, so their searches can be told
+            apart from other visitors'. Send an opaque hash (for example of your session or customer
+            id with a secret of yours), never an email, name or customer number: PriceBee only
+            compares it with itself.
+          schema: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9._:-]+$' }
+        - name: track_clicks
+          in: query
+          description: |
+            Optional. Set it when you'll report clicks on these results (POST /search/clicks), so
+            PriceBee can tell a search nobody clicked from one whose clicks aren't reported.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: The matching offers
@@ -109,12 +176,13 @@ paths:
                     items: { $ref: '#/components/schemas/SearchResult' }
                   meta:
                     type: object
-                    required: [query, current_page, per_page, total, took_ms]
+                    required: [query, current_page, per_page, total, search_id, took_ms]
                     properties:
                       query: { type: string, description: 'The search, whitespace collapsed' }
                       current_page: { type: integer }
                       per_page: { type: integer }
                       total: { type: integer, description: 'Matching offers in all' }
+                      search_id: { type: integer, description: 'This search (this page of it), for POST /search/clicks' }
                       took_ms: { type: integer }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '402':
@@ -125,6 +193,35 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /search/clicks:
+    post:
+      operationId: searchClick
+      summary: Tell PriceBee a visitor opened one of a search's results
+      description: |
+        When a visitor opens a result, send its search's `search_id` (from the last 24 hours) and the
+        result's `external_id`. Send it from your server, not the visitor's browser: your token must
+        stay secret. Clicks show which searches lead somewhere; search with `track_clicks` so searches
+        nobody clicked count too. Free: not one of the plan's searches. Needs the `search:read`
+        ability; 300 calls a minute per shop.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [search_id, external_id]
+              properties:
+                search_id: { type: integer, minimum: 1 }
+                external_id: { type: string, maxLength: 191, description: 'The result opened: its id from your feed' }
+                position: { type: integer, minimum: 1, maximum: 1000, description: 'Its place in the results, 1 for the first (counted across pages)' }
+            example: { search_id: 18342, external_id: SKU-4471, position: 2 }
+      responses:
+        '204': { description: Recorded }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
