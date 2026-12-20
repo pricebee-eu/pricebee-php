@@ -12,7 +12,8 @@ info:
 
     Prices are in euros, VAT included.
 
-    Every search counts towards the company's plan's monthly searches; each search response says
+    Every search that finds something counts towards the company's plan's monthly searches (one
+    finding nothing is free); each search response says
     how many are left (`X-Search-Remaining`). Past the limit, searches answer 402 until the plan is
     upgraded or the month ends.
 
@@ -221,6 +222,57 @@ paths:
             example: { search_id: 18342, external_id: SKU-4471, position: 2 }
       responses:
         '204': { description: Recorded }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /search/insights:
+    get:
+      operationId: searchInsights
+      summary: What your visitors searched and clicked
+      description: |
+        From your searches through this API: totals, the top queries, the queries that found
+        nothing (what visitors want that you don't have, or name otherwise) and the ones whose
+        results nobody opened. A search is the first page of a query; click-through counts only
+        searches sent with `track_clicks`. The plan counts every request that finds something, later
+        pages too: that's `totals.billed_requests`. Up to 20 queries per list. Needs the `search:read`
+        ability; free.
+      parameters:
+        - name: days
+          in: query
+          description: The last this many days, up to 90
+          schema: { type: integer, minimum: 1, maximum: 90, default: 30 }
+      responses:
+        '200':
+          description: Totals and the lists, most searched first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [days, from, to, totals, top_searches, found_nothing, unclicked]
+                    properties:
+                      days: { type: integer }
+                      from: { type: string, format: date-time }
+                      to: { type: string, format: date-time }
+                      totals:
+                        type: object
+                        required: [searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, billed_requests]
+                        properties:
+                          searches: { type: integer }
+                          found_nothing: { type: integer }
+                          tracked_searches: { type: integer, description: 'Sent with track_clicks' }
+                          clicked_searches: { type: integer, description: 'Tracked searches with at least one click' }
+                          clicks: { type: integer }
+                          click_through_rate: { type: [number, 'null'], description: 'clicked_searches / tracked_searches, 0-1; null with none tracked' }
+                          billed_requests: { type: integer, description: 'Requests that found something, every page: what counted towards the plan in the period' }
+                      top_searches: { type: array, items: { $ref: '#/components/schemas/SearchQueryStats' } }
+                      found_nothing: { type: array, items: { $ref: '#/components/schemas/SearchQueryStats' }, description: 'Queries that found nothing at least once' }
+                      unclicked: { type: array, items: { $ref: '#/components/schemas/SearchQueryStats' }, description: 'Tracked queries with results that nobody clicked' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
@@ -485,6 +537,19 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    SearchQueryStats:
+      type: object
+      required: [query, searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, last_searched_at]
+      properties:
+        query: { type: string }
+        searches: { type: integer }
+        found_nothing: { type: integer, description: 'Of its searches, how many found nothing' }
+        tracked_searches: { type: integer }
+        clicked_searches: { type: integer }
+        clicks: { type: integer }
+        click_through_rate: { type: [number, 'null'] }
+        last_searched_at: { type: string, format: date-time }
+
     Error:
       type: object
       required: [message]

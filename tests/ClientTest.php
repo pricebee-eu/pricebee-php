@@ -86,6 +86,18 @@ final class ClientTest extends TestCase
         $this->assertSame(['search_id' => 18342, 'external_id' => 'SKU-4471', 'position' => 1], json_decode((string) $request->getBody(), true));
     }
 
+    public function test_search_insights_come_typed(): void
+    {
+        $insights = $this->client([new Response(200, [], $this->fixture('search-insights.json'))])->searchInsights(30);
+
+        $this->assertSame('https://pricebee.lt/api/v1/shop/search/insights?days=30', (string) $this->sent[0]['request']->getUri());
+        $this->assertSame([7, 2, 0.4, 6], [$insights->searches, $insights->searchesFoundNothing, $insights->clickThroughRate, $insights->billedRequests]);
+        $this->assertSame(['robotas', 'nieko'], array_map(fn ($stats) => $stats->query, $insights->topSearches));
+        $this->assertSame(0.667, $insights->topSearches[0]->clickThroughRate);
+        $this->assertSame('nieko', $insights->foundNothing[0]->query);
+        $this->assertSame([], $insights->unclicked);
+    }
+
     public function test_me_says_whose_token_it_is(): void
     {
         $me = $this->client([new Response(200, [], $this->fixture('me.json'))])->me();
