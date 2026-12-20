@@ -59,6 +59,16 @@ final class ClientTest extends TestCase
         $this->assertNull($results->results[1]->imageUrl);
     }
 
+    public function test_the_user_agent_says_the_client_php_and_what_the_app_adds(): void
+    {
+        $search = new Response(200, [], $this->fixture('search.json'));
+        $this->client([$search, clone $search], ['user_agent' => 'my-shop-sync/2.1'])->search('dyson');
+        $this->client([clone $search])->search('dyson');
+
+        $this->assertSame('pricebee-php/'.PriceBee::VERSION.' PHP/'.PHP_VERSION.' my-shop-sync/2.1', $this->sent[0]['request']->getHeaderLine('User-Agent'));
+        $this->assertSame('pricebee-php/'.PriceBee::VERSION.' PHP/'.PHP_VERSION, $this->sent[1]['request']->getHeaderLine('User-Agent'));
+    }
+
     public function test_the_site_picks_the_domain(): void
     {
         $this->client([new Response(200, [], $this->fixture('search.json'))], ['site' => 'lv'])->search('dyson');
