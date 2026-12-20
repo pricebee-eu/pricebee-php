@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- `searchInsights($days)`: what your visitors searched and clicked: totals (with the requests billed), the top queries, the ones that found nothing and the ones nobody clicked. Free.
+
 ## 1.4.0
 
 - `search(..., visitorId: ...)`: tell one visitor's searches from another's, with `PriceBee::visitorId($id, $secret)` to hash your own id.

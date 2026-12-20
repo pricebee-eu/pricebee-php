@@ -15,6 +15,7 @@ use PriceBee\Exception\RateLimitedException;
 use PriceBee\Exception\TransportException;
 use PriceBee\Feeds\Feed;
 use PriceBee\Offers\OfferChanges;
+use PriceBee\Search\SearchInsights;
 use PriceBee\Search\SearchResults;
 use PriceBee\Webhooks\Settings\WebhookSettings;
 use Psr\Http\Message\ResponseInterface;
@@ -27,7 +28,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.4.0';
+    public const VERSION = '1.5.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -76,6 +77,17 @@ final class PriceBee
         ], fn ($value) => $value !== null));
 
         return SearchResults::fromResponse($this->json($response), $response);
+    }
+
+    /**
+     * What your visitors searched and clicked over the last $days (up to 90): totals, the top
+     * queries, the ones that found nothing and the ones nobody clicked. Needs search:read; free.
+     *
+     * @throws ApiException
+     */
+    public function searchInsights(int $days = 30): SearchInsights
+    {
+        return SearchInsights::fromArray($this->json($this->get('search/insights', ['days' => $days]))['data']);
     }
 
     /**

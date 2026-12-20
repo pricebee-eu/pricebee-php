@@ -1,0 +1,16 @@
+{
+    "data": {
+        "days": 30,
+        "from": "2026-11-20T12:00:00Z",
+        "to": "2026-12-20T12:00:00Z",
+        "totals": {"searches": 7, "found_nothing": 2, "tracked_searches": 5, "clicked_searches": 2, "clicks": 3, "click_through_rate": 0.4, "billed_requests": 6},
+        "top_searches": [
+            {"query": "robotas", "searches": 3, "found_nothing": 0, "tracked_searches": 3, "clicked_searches": 2, "clicks": 3, "click_through_rate": 0.667, "last_searched_at": "2026-12-19T11:00:00Z"},
+            {"query": "nieko", "searches": 2, "found_nothing": 2, "tracked_searches": 1, "clicked_searches": 0, "clicks": 0, "click_through_rate": 0, "last_searched_at": "2026-12-19T10:00:00Z"}
+        ],
+        "found_nothing": [
+            {"query": "nieko", "searches": 2, "found_nothing": 2, "tracked_searches": 1, "clicked_searches": 0, "clicks": 0, "click_through_rate": 0, "last_searched_at": "2026-12-19T10:00:00Z"}
+        ],
+        "unclicked": []
+    }
+}

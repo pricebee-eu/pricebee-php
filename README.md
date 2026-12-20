@@ -72,6 +72,15 @@ $results = $pricebee->search('dyson v15', trackClicks: true);
 $pricebee->searchClick($searchId, $result->externalId, position: 1);
 ```
 
+What your visitors searched and clicked, over the last 30 days (up to 90):
+
+```php
+$insights = $pricebee->searchInsights(30);
+foreach ($insights->foundNothing as $stats) {
+    echo $stats->query, ': ', $stats->searches, ' searches found nothing', PHP_EOL;
+}
+```
+
 Every call counts towards your plan's monthly searches. Up to 120 requests a minute per company;
 only the first 1,000 results can be paged through.
 
