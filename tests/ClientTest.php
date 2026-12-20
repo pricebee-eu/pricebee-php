@@ -74,9 +74,9 @@ final class ClientTest extends TestCase
     public function test_a_click_on_a_result_is_posted_with_its_search(): void
     {
         $client = $this->client([new Response(200, [], $this->fixture('search.json')), new Response(204)]);
-        $results = $client->search('dyson', trackClicks: true);
+        $results = $client->search('dyson', trackClicks: true, role: 'fallback');
         parse_str($this->sent[0]['request']->getUri()->getQuery(), $query);
-        $this->assertSame('1', $query['track_clicks']);
+        $this->assertSame(['1', 'fallback'], [$query['track_clicks'], $query['role']]);
         $this->assertSame(18342, $results->searchId);
 
         $client->searchClick($results->searchId, 'SKU-4471', 1);
@@ -88,10 +88,12 @@ final class ClientTest extends TestCase
 
     public function test_search_insights_come_typed(): void
     {
-        $insights = $this->client([new Response(200, [], $this->fixture('search-insights.json'))])->searchInsights(30);
+        $insights = $this->client([new Response(200, [], $this->fixture('search-insights.json'))])->searchInsights(30, role: 'fallback');
 
-        $this->assertSame('https://pricebee.lt/api/v1/shop/search/insights?days=30', (string) $this->sent[0]['request']->getUri());
+        $this->assertSame('https://pricebee.lt/api/v1/shop/search/insights?days=30&role=fallback', (string) $this->sent[0]['request']->getUri());
+        $this->assertSame(['fallback' => 3], $insights->topSearches[0]->searchesByRole);
         $this->assertSame([7, 2, 0.4, 6], [$insights->searches, $insights->searchesFoundNothing, $insights->clickThroughRate, $insights->billedRequests]);
+        $this->assertSame(['fallback' => 6, 'unspecified' => 1], $insights->searchesByRole);
         $this->assertSame(['robotas', 'nieko'], array_map(fn ($stats) => $stats->query, $insights->topSearches));
         $this->assertSame(0.667, $insights->topSearches[0]->clickThroughRate);
         $this->assertSame('nieko', $insights->foundNothing[0]->query);
