@@ -17,6 +17,8 @@ final class SearchInsights
      */
     public function __construct(
         public readonly int $days,
+        /** The role filter asked for; null for all */
+        public readonly ?string $role,
         public readonly \DateTimeImmutable $from,
         public readonly \DateTimeImmutable $to,
         public readonly int $searches,
@@ -27,6 +29,8 @@ final class SearchInsights
         public readonly ?float $clickThroughRate,
         /** Requests that found something, every page: what counted towards the plan */
         public readonly int $billedRequests,
+        /** @var array<string, int> searches per role sent with them (primary, fallback, ...); 'unspecified' without one; never filtered by role */
+        public readonly array $searchesByRole,
         public readonly array $topSearches,
         public readonly array $foundNothing,
         public readonly array $unclicked,
@@ -39,6 +43,7 @@ final class SearchInsights
 
         return new self(
             (int) $data['days'],
+            isset($data['role']) ? (string) $data['role'] : null,
             new \DateTimeImmutable($data['from']),
             new \DateTimeImmutable($data['to']),
             (int) $totals['searches'],
@@ -48,6 +53,7 @@ final class SearchInsights
             (int) $totals['clicks'],
             $totals['click_through_rate'] === null ? null : (float) $totals['click_through_rate'],
             (int) $totals['billed_requests'],
+            array_map('intval', $totals['searches_by_role'] ?? []),
             array_map(QueryStats::fromArray(...), $data['top_searches']),
             array_map(QueryStats::fromArray(...), $data['found_nothing']),
             array_map(QueryStats::fromArray(...), $data['unclicked']),

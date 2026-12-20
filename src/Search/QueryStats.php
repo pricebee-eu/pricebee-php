@@ -18,6 +18,8 @@ final class QueryStats
         /** clickedSearches / trackedSearches, 0-1; null with none tracked */
         public readonly ?float $clickThroughRate,
         public readonly \DateTimeImmutable $lastSearchedAt,
+        /** @var array<string, int> its searches per role; 'unspecified' without one */
+        public readonly array $searchesByRole = [],
     ) {}
 
     /** @param  array<string, mixed>  $data */
@@ -32,6 +34,7 @@ final class QueryStats
             (int) $data['clicks'],
             $data['click_through_rate'] === null ? null : (float) $data['click_through_rate'],
             new \DateTimeImmutable($data['last_searched_at']),
+            array_map('intval', $data['searches_by_role'] ?? []),
         );
     }
 }

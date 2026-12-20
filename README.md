@@ -67,7 +67,7 @@ To show PriceBee which searches lead somewhere, search with `trackClicks` and re
 visitors open, from your server (never the browser: the token must stay secret). Clicks are free.
 
 ```php
-$results = $pricebee->search('dyson v15', trackClicks: true);
+$results = $pricebee->search('dyson v15', trackClicks: true, role: 'primary'); // or 'fallback': your own search found nothing first
 // keep $results->searchId with the page; when a visitor opens a result:
 $pricebee->searchClick($searchId, $result->externalId, position: 1);
 ```

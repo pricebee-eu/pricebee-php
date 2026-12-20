@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+
+- `search(..., role: 'fallback')`: the role PriceBee's search plays on your site (`primary`, `fallback`, or a newer one), so insights can tell them apart; `$insights->searchesByRole`, `searchInsights($days, role: 'fallback')` and each query's `searchesByRole`.
+
 ## 1.5.0
 
 - `searchInsights($days)`: what your visitors searched and clicked: totals (with the requests billed), the top queries, the ones that found nothing and the ones nobody clicked. Free.

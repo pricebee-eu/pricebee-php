@@ -160,6 +160,13 @@ paths:
             Optional. Set it when you'll report clicks on these results (POST /search/clicks), so
             PriceBee can tell a search nobody clicked from one whose clicks aren't reported.
           schema: { type: boolean, default: false }
+        - name: role
+          in: query
+          description: |
+            Optional. The role PriceBee's search plays on your site, so insights can tell them apart:
+            `primary` (it answers every search) or `fallback` (your own search ran first and found
+            nothing). More may be added: any lowercase word is accepted and kept as sent.
+          schema: { type: string, maxLength: 32, pattern: '^[a-z][a-z0-9_]*$', examples: [primary, fallback] }
       responses:
         '200':
           description: The matching offers
@@ -243,6 +250,12 @@ paths:
           in: query
           description: The last this many days, up to 90
           schema: { type: integer, minimum: 1, maximum: 90, default: 30 }
+        - name: role
+          in: query
+          description: |
+            Only the searches sent with this role (see /search's role), `unspecified` for those sent
+            without one. Without it, all searches. `searches_by_role` always counts every role.
+          schema: { type: string, maxLength: 32, pattern: '^[a-z][a-z0-9_]*$', examples: [fallback, primary, unspecified] }
       responses:
         '200':
           description: Totals and the lists, most searched first
@@ -254,14 +267,15 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [days, from, to, totals, top_searches, found_nothing, unclicked]
+                    required: [days, role, from, to, totals, top_searches, found_nothing, unclicked]
                     properties:
                       days: { type: integer }
+                      role: { type: [string, 'null'], description: 'The role filter asked for; null for all' }
                       from: { type: string, format: date-time }
                       to: { type: string, format: date-time }
                       totals:
                         type: object
-                        required: [searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, billed_requests]
+                        required: [searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, billed_requests, searches_by_role]
                         properties:
                           searches: { type: integer }
                           found_nothing: { type: integer }
@@ -270,6 +284,10 @@ paths:
                           clicks: { type: integer }
                           click_through_rate: { type: [number, 'null'], description: 'clicked_searches / tracked_searches, 0-1; null with none tracked' }
                           billed_requests: { type: integer, description: 'Requests that found something, every page: what counted towards the plan in the period' }
+                          searches_by_role:
+                            type: object
+                            additionalProperties: { type: integer }
+                            description: 'Searches per role sent with them (e.g. primary, fallback); "unspecified" for those sent without one. Not filtered by role'
                       top_searches: { type: array, items: { $ref: '#/components/schemas/SearchQueryStats' } }
                       found_nothing: { type: array, items: { $ref: '#/components/schemas/SearchQueryStats' }, description: 'Queries that found nothing at least once' }
                       unclicked: { type: array, items: { $ref: '#/components/schemas/SearchQueryStats' }, description: 'Tracked queries with results that nobody clicked' }
@@ -539,7 +557,7 @@ components:
   schemas:
     SearchQueryStats:
       type: object
-      required: [query, searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, last_searched_at]
+      required: [query, searches, found_nothing, tracked_searches, clicked_searches, clicks, click_through_rate, last_searched_at, searches_by_role]
       properties:
         query: { type: string }
         searches: { type: integer }
@@ -549,6 +567,10 @@ components:
         clicks: { type: integer }
         click_through_rate: { type: [number, 'null'] }
         last_searched_at: { type: string, format: date-time }
+        searches_by_role:
+          type: object
+          additionalProperties: { type: integer }
+          description: 'Its searches per role (primary, fallback, ...; "unspecified" without one)'
 
     Error:
       type: object

@@ -28,7 +28,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.5.0';
+    public const VERSION = '1.6.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -61,10 +61,12 @@ final class PriceBee
      * @param  float|null  $maxPrice  euros
      * @param  string|null  $visitorId  who searched, as an opaque hash: see visitorId()
      * @param  bool  $trackClicks  you'll report clicks on these results (searchClick())
+     * @param  string|null  $role  the role PriceBee's search plays on your site: 'primary' (every search),
+     *                             'fallback' (your own search found nothing first), or a newer one
      *
      * @throws ApiException
      */
-    public function search(string $query, int $page = 1, int $perPage = 20, ?float $minPrice = null, ?float $maxPrice = null, ?string $visitorId = null, bool $trackClicks = false): SearchResults
+    public function search(string $query, int $page = 1, int $perPage = 20, ?float $minPrice = null, ?float $maxPrice = null, ?string $visitorId = null, bool $trackClicks = false, ?string $role = null): SearchResults
     {
         $response = $this->get('search', array_filter([
             'q' => $query,
@@ -74,6 +76,7 @@ final class PriceBee
             'max_price' => $maxPrice,
             'visitor_id' => $visitorId,
             'track_clicks' => $trackClicks ? 1 : null,
+            'role' => $role,
         ], fn ($value) => $value !== null));
 
         return SearchResults::fromResponse($this->json($response), $response);
@@ -83,11 +86,13 @@ final class PriceBee
      * What your visitors searched and clicked over the last $days (up to 90): totals, the top
      * queries, the ones that found nothing and the ones nobody clicked. Needs search:read; free.
      *
+     * @param  string|null  $role  only that role's searches (see search()'s role; 'unspecified' for none)
+     *
      * @throws ApiException
      */
-    public function searchInsights(int $days = 30): SearchInsights
+    public function searchInsights(int $days = 30, ?string $role = null): SearchInsights
     {
-        return SearchInsights::fromArray($this->json($this->get('search/insights', ['days' => $days]))['data']);
+        return SearchInsights::fromArray($this->json($this->get('search/insights', array_filter(['days' => $days, 'role' => $role], fn ($value) => $value !== null)))['data']);
     }
 
     /**
