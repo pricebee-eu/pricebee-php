@@ -22,6 +22,8 @@ final class SearchResults implements \IteratorAggregate, \Countable
         public readonly ?int $monthlyLimit,
         /** Searches left this month, this one counted */
         public readonly ?int $remaining,
+        /** This search (this page of it), for PriceBee::searchClick() */
+        public readonly ?int $searchId = null,
     ) {}
 
     /** @param  array<string, mixed>  $body */
@@ -38,6 +40,7 @@ final class SearchResults implements \IteratorAggregate, \Countable
             $body['meta']['took_ms'],
             $header('X-Search-Limit'),
             $header('X-Search-Remaining'),
+            $body['meta']['search_id'] ?? null,
         );
     }
 

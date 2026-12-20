@@ -1,0 +1,8 @@
+{
+    "data": {
+        "shop": {"id": 1233, "title": "Demo parduotuvė", "active": true},
+        "company": {"id": 1402, "title": "Demo UAB"},
+        "token": {"name": "WooCommerce", "abilities": ["search:read", "feeds:read"]},
+        "plan": {"title": "Free", "monthly_searches": 500, "searches_used": 54}
+    }
+}

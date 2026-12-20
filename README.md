@@ -30,6 +30,16 @@ $pricebee = new PriceBee(getenv('PRICEBEE_TOKEN'), ['site' => 'lv']);
 every site, with the same token; links in its answers (product pages, offer links) point to the
 site you call.
 
+## Check a token
+
+```php
+$me = $pricebee->me();
+echo $me->shopTitle, ': ', $me->searchesLeft(), ' searches left this month';
+$me->can('search:read'); // what the token may do
+```
+
+Free, and any valid token may call it.
+
 ## Search
 
 Your shop's active offers that match a visitor's search, best match first, found by PriceBee's own
@@ -44,6 +54,22 @@ foreach ($results as $result) {
 }
 
 echo $results->total, ' found; ', $results->remaining, ' searches left this month';
+```
+
+To tell one visitor's searches from another's, pass `visitorId`: your session or customer id hashed
+with a secret of yours, so PriceBee never learns who the visitor is.
+
+```php
+$results = $pricebee->search('dyson v15', visitorId: PriceBee::visitorId(session_id(), $secret));
+```
+
+To show PriceBee which searches lead somewhere, search with `trackClicks` and report the results
+visitors open, from your server (never the browser: the token must stay secret). Clicks are free.
+
+```php
+$results = $pricebee->search('dyson v15', trackClicks: true);
+// keep $results->searchId with the page; when a visitor opens a result:
+$pricebee->searchClick($searchId, $result->externalId, position: 1);
 ```
 
 Every call counts towards your plan's monthly searches. Up to 120 requests a minute per company;

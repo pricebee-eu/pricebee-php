@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- `search(..., visitorId: ...)`: tell one visitor's searches from another's, with `PriceBee::visitorId($id, $secret)` to hash your own id.
+- Click tracking: `search(..., trackClicks: true)`, `$results->searchId` and `searchClick($searchId, $externalId, $position)`. Free.
+- `me()`: whose the token is, what it may do (`$me->can('search:read')`) and the plan's searches this month. Free, any token.
+
 ## 1.3.0
 
 - The `user_agent` option: words added to the User-Agent to name your integration; the Laravel and Symfony packages add theirs and the framework's version.
