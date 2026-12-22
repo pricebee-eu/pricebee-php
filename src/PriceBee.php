@@ -23,6 +23,7 @@ use PriceBee\Webhooks\Settings\WebhookSettings;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerAwareInterface;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Psr\Log\NullLogger;
 
 /**
@@ -322,7 +323,7 @@ final class PriceBee implements LoggerAwareInterface
         // A short rate limit is waited out, and retried once
         if ($exception instanceof RateLimitedException && ($this->options['retry_rate_limited'] ?? true)
             && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
-            $this->log('warning', "PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
+            $this->log(LogLevel::WARNING, "PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
             sleep(max(1, $exception->retryAfter));
 
             [$response, $context] = $this->attempt($method, $path, $query, $json);
@@ -330,7 +331,7 @@ final class PriceBee implements LoggerAwareInterface
         }
 
         if ($exception !== null) {
-            $this->log($context['status'] >= 500 ? 'error' : 'warning', "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
+            $this->log($context['status'] >= 500 ? LogLevel::ERROR : LogLevel::WARNING, "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
 
             throw $exception;
         }
@@ -362,7 +363,7 @@ final class PriceBee implements LoggerAwareInterface
             ] + ($json === null ? [] : ['json' => $json]));
         } catch (GuzzleException $e) {
             // Guzzle's message ends with the URL: its query (a visitor's search) stays out of the log
-            $this->log('error', "PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
+            $this->log(LogLevel::ERROR, "PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
                 'method' => $method, 'path' => $path, 'duration_ms' => self::since($started),
             ]);
 
@@ -372,7 +373,7 @@ final class PriceBee implements LoggerAwareInterface
         $status = $response->getStatusCode();
         $context = ['method' => $method, 'path' => $path, 'status' => $status, 'duration_ms' => self::since($started)];
         if ($status < 400) {
-            $this->log('debug', "PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
+            $this->log(LogLevel::DEBUG, "PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
                 'query' => array_diff_key($query, ['visitor_id' => true]) ?: null,
                 'search_id' => $path === 'search' ? $this->searchId($response) : null,
             ], fn ($value) => $value !== null));
