@@ -14,6 +14,7 @@ use PriceBee\Exception\ApiException;
 use PriceBee\Exception\RateLimitedException;
 use PriceBee\Exception\TransportException;
 use PriceBee\Feeds\Feed;
+use PriceBee\Log\FailSafeLogger;
 use PriceBee\Offers\Offer;
 use PriceBee\Offers\OfferChanges;
 use PriceBee\Offers\OffersPage;
@@ -43,7 +44,11 @@ final class PriceBee implements LoggerAwareInterface
 
     private readonly string $baseUrl;
 
+    /** As given: setLogger()'s, the logger option's, or a NullLogger */
     private LoggerInterface $logger;
+
+    /** The one the client logs to: the given one, wrapped so that it never throws */
+    private FailSafeLogger $log;
 
     /**
      * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface, user_agent?: string, logger?: LoggerInterface}  $options
@@ -68,7 +73,7 @@ final class PriceBee implements LoggerAwareInterface
         if ($logger !== null && ! $logger instanceof LoggerInterface) {
             throw new \InvalidArgumentException('The logger option takes a Psr\Log\LoggerInterface, got '.get_debug_type($logger));
         }
-        $this->logger = $logger ?? new NullLogger();
+        $this->setLogger($logger ?? new NullLogger());
     }
 
     /**
@@ -79,6 +84,7 @@ final class PriceBee implements LoggerAwareInterface
     public function setLogger(LoggerInterface $logger): void
     {
         $this->logger = $logger;
+        $this->log = new FailSafeLogger($logger);
     }
 
     /**
@@ -323,7 +329,7 @@ final class PriceBee implements LoggerAwareInterface
         // A short rate limit is waited out, and retried once
         if ($exception instanceof RateLimitedException && ($this->options['retry_rate_limited'] ?? true)
             && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
-            $this->log(LogLevel::WARNING, "PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
+            $this->log->warning("PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
             sleep(max(1, $exception->retryAfter));
 
             [$response, $context] = $this->attempt($method, $path, $query, $json);
@@ -331,7 +337,7 @@ final class PriceBee implements LoggerAwareInterface
         }
 
         if ($exception !== null) {
-            $this->log($context['status'] >= 500 ? LogLevel::ERROR : LogLevel::WARNING, "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
+            $this->log->log($context['status'] >= 500 ? LogLevel::ERROR : LogLevel::WARNING, "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
 
             throw $exception;
         }
@@ -363,7 +369,7 @@ final class PriceBee implements LoggerAwareInterface
             ] + ($json === null ? [] : ['json' => $json]));
         } catch (GuzzleException $e) {
             // Guzzle's message ends with the URL: its query (a visitor's search) stays out of the log
-            $this->log(LogLevel::ERROR, "PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
+            $this->log->error("PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
                 'method' => $method, 'path' => $path, 'duration_ms' => self::since($started),
             ]);
 
@@ -373,26 +379,13 @@ final class PriceBee implements LoggerAwareInterface
         $status = $response->getStatusCode();
         $context = ['method' => $method, 'path' => $path, 'status' => $status, 'duration_ms' => self::since($started)];
         if ($status < 400) {
-            $this->log(LogLevel::DEBUG, "PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
+            $this->log->debug("PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
                 'query' => array_diff_key($query, ['visitor_id' => true]) ?: null,
                 'search_id' => $path === 'search' ? $this->searchId($response) : null,
             ], fn ($value) => $value !== null));
         }
 
         return [$response, $context];
-    }
-
-    /**
-     * To the logger: one that fails never fails the request
-     *
-     * @param  array<string, mixed>  $context
-     */
-    private function log(string $level, string $message, array $context): void
-    {
-        try {
-            $this->logger->log($level, $message, $context);
-        } catch (\Throwable) {
-        }
     }
 
     /** A search's id, for its log line: the body is read and rewound for the caller */
