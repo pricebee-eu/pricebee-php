@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+
+- Logging: `setLogger($logger)` (the client is a PSR-3 `LoggerAwareInterface`), or the `logger` option (anything else there throws `InvalidArgumentException`): any PSR-3 logger gets each request (`debug`, with its duration and a search's `search_id`), refused requests and rate-limit retries (`warning`), server errors and no answer (`error`). Never the token; a visitor's search text only at `debug`. Requires `psr/log` (1, 2 or 3).
+
 ## 1.7.0
 
 - `offers()` and `allOffers()`: your offers as PriceBee has them (price, shown or not, held down, matched), newest first, paged by a cursor, with your counts. Needs the `offers:read` token ability (`offers:write` includes it).

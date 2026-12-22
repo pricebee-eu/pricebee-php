@@ -175,6 +175,8 @@ catches them all. The subclasses say what happened:
 
 A short rate limit (up to 10 seconds) is waited out and retried once by itself; pass
 `['retry_rate_limited' => false]` as the second constructor argument to get the exception at once.
+Do that for searches made while a visitor waits for the page: the wait isn't part of the `timeout`,
+so fall back to your own search at once instead.
 
 ```php
 use PriceBee\Exception\ApiException;
@@ -188,6 +190,34 @@ try {
     error_log('PriceBee: '.$e->getMessage());
 }
 ```
+
+## Logging
+
+Give the client any PSR-3 logger (Monolog, Laravel's, Symfony's) and it logs its requests. It's a
+standard `Psr\Log\LoggerAwareInterface`:
+
+```php
+$pricebee = new PriceBee('your-token');
+$pricebee->setLogger($logger);
+
+// or, the same, as an option
+$pricebee = new PriceBee('your-token', ['logger' => $logger]);
+```
+
+Anything else as the `logger` option throws an `InvalidArgumentException` at once, rather than
+logging nothing.
+
+| Level | What |
+|---|---|
+| `debug` | Each request: method, path, status, duration, the query, and a search's `search_id` |
+| `warning` | A refused request (4xx) and a rate-limit retry |
+| `error` | A server error (5xx) and no answer at all (DNS, connection, timeout) |
+
+The token is never logged, and a visitor's search text only at `debug`: warnings and errors carry
+the path and status, not the query. Quote a `search_id` to PriceBee support to find the same
+search on its side. A logger that throws never fails the request. The
+[Laravel](https://github.com/pricebee-eu/pricebee-laravel-php) and
+[Symfony](https://github.com/pricebee-eu/pricebee-symfony) packages pass the framework's logger for you.
 
 Other options: `timeout` (seconds, default 10), `http_client` (your own Guzzle client),
 `base_url` (the API's full base URL instead of `site`, for testing) and `user_agent`: words added to
