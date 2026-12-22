@@ -133,6 +133,33 @@ final class LoggerTest extends TestCase
         $this->assertSame(18342, $client->search('dyson')->searchId);
     }
 
+    public function test_set_logger_is_the_same_as_the_option(): void
+    {
+        $client = $this->client([new Response(200, [], $this->search())]);
+        $later = [];
+        $client->setLogger(new class($later) extends AbstractLogger
+        {
+            public function __construct(private array &$logged) {}
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->logged[] = (string) $level;
+            }
+        });
+        $client->search('dyson');
+
+        $this->assertInstanceOf(\Psr\Log\LoggerAwareInterface::class, $client);
+        $this->assertSame([], $this->logged, 'the option\'s logger is replaced');
+        $this->assertSame(['debug'], $later);
+    }
+
+    public function test_a_logger_option_that_is_no_logger_fails_at_once(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The logger option takes a Psr\Log\LoggerInterface, got string');
+        new PriceBee('secret-token', ['logger' => 'monolog']);
+    }
+
     public function test_without_a_logger_nothing_changes(): void
     {
         $client = new PriceBee('secret-token', ['http_client' => new Client(['handler' => HandlerStack::create(new MockHandler([new Response(200, [], $this->search())]))])]);

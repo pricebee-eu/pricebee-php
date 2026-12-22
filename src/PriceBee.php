@@ -21,15 +21,18 @@ use PriceBee\Search\SearchInsights;
 use PriceBee\Search\SearchResults;
 use PriceBee\Webhooks\Settings\WebhookSettings;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\LoggerAwareInterface;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * The PriceBee Shop API, with a shop's API token from the partner panel.
  *
  *     $pricebee = new PriceBee('your-token', ['site' => 'lv']);
+ *     $pricebee->setLogger($logger); // optional: any PSR-3 logger
  *     $results = $pricebee->search('dyson v15');
  */
-final class PriceBee
+final class PriceBee implements LoggerAwareInterface
 {
     public const VERSION = '1.8.0';
 
@@ -39,6 +42,8 @@ final class PriceBee
 
     private readonly string $baseUrl;
 
+    private LoggerInterface $logger;
+
     /**
      * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface, user_agent?: string, logger?: LoggerInterface}  $options
      *     site: your country's PriceBee site, e.g. "lv" for pricebee.lv (default "lt"): the API answers on
@@ -47,8 +52,9 @@ final class PriceBee
      *     retry_rate_limited: wait and retry once on 429 when Retry-After is at most 10 s (default true);
      *     http_client: your own Guzzle client (its base_uri is ignored);
      *     user_agent: added to the User-Agent, e.g. "my-shop-sync/2.1" (the framework packages add theirs);
-     *     logger: a PSR-3 logger for each request (debug), API errors and rate-limit retries (warning),
-     *     server errors and no answer (error); never the token, and the query only at debug
+     *     logger: a PSR-3 logger, as setLogger() takes it
+     *
+     * @throws \InvalidArgumentException when logger isn't a Psr\Log\LoggerInterface
      */
     public function __construct(
         private readonly string $token,
@@ -56,6 +62,22 @@ final class PriceBee
     ) {
         $this->http = $options['http_client'] ?? new HttpClient(['timeout' => $options['timeout'] ?? 10.0]);
         $this->baseUrl = rtrim($options['base_url'] ?? 'https://pricebee.'.($options['site'] ?? self::DEFAULT_SITE).'/api/v1/shop', '/');
+
+        $logger = $options['logger'] ?? null;
+        if ($logger !== null && ! $logger instanceof LoggerInterface) {
+            throw new \InvalidArgumentException('The logger option takes a Psr\Log\LoggerInterface, got '.get_debug_type($logger));
+        }
+        $this->logger = $logger ?? new NullLogger();
+    }
+
+    /**
+     * Logs each request (debug, with its duration and a search's search_id), refused requests and
+     * rate-limit retries (warning), server errors and no answer (error). Never the token; a
+     * visitor's search text only at debug. A logger that throws never fails the request.
+     */
+    public function setLogger(LoggerInterface $logger): void
+    {
+        $this->logger = $logger;
     }
 
     /**
@@ -344,19 +366,14 @@ final class PriceBee
     }
 
     /**
-     * To the logger option's logger, if any. A logger that fails never fails the request.
+     * To the logger: one that fails never fails the request
      *
      * @param  array<string, mixed>  $context
      */
     private function log(string $level, string $message, array $context): void
     {
-        $logger = $this->options['logger'] ?? null;
-        if (! $logger instanceof LoggerInterface) {
-            return;
-        }
-
         try {
-            $logger->log($level, $message, $context);
+            $this->logger->log($level, $message, $context);
         } catch (\Throwable) {
         }
     }
@@ -364,7 +381,7 @@ final class PriceBee
     /** A search's id, for its log line: the body is read and rewound for the caller */
     private function searchId(ResponseInterface $response): ?int
     {
-        if (! ($this->options['logger'] ?? null) instanceof LoggerInterface || ! $response->getBody()->isSeekable()) {
+        if ($this->logger instanceof NullLogger || ! $response->getBody()->isSeekable()) {
             return null;
         }
 

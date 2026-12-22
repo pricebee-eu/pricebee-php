@@ -191,11 +191,19 @@ try {
 
 ## Logging
 
-Pass any PSR-3 logger (Monolog, Laravel's, Symfony's) and the client logs its requests:
+Give the client any PSR-3 logger (Monolog, Laravel's, Symfony's) and it logs its requests. It's a
+standard `Psr\Log\LoggerAwareInterface`:
 
 ```php
+$pricebee = new PriceBee('your-token');
+$pricebee->setLogger($logger);
+
+// or, the same, as an option
 $pricebee = new PriceBee('your-token', ['logger' => $logger]);
 ```
+
+Anything else as the `logger` option throws an `InvalidArgumentException` at once, rather than
+logging nothing.
 
 | Level | What |
 |---|---|
