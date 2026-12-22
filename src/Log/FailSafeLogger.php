@@ -15,7 +15,8 @@ final class FailSafeLogger implements LoggerInterface
 {
     use LoggerTrait;
 
-    public function __construct(private readonly LoggerInterface $logger) {}
+    /** @param  LoggerInterface  $logger  the app's logger, as given */
+    public function __construct(public readonly LoggerInterface $logger) {}
 
     /** @param  array<string, mixed>  $context */
     public function log($level, $message, array $context = []): void

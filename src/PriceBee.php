@@ -44,11 +44,8 @@ final class PriceBee implements LoggerAwareInterface
 
     private readonly string $baseUrl;
 
-    /** As given: setLogger()'s, the logger option's, or a NullLogger */
-    private LoggerInterface $logger;
-
-    /** The one the client logs to: the given one, wrapped so that it never throws */
-    private FailSafeLogger $log;
+    /** setLogger()'s, the logger option's, or a NullLogger: wrapped so that it never throws */
+    private FailSafeLogger $logger;
 
     /**
      * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface, user_agent?: string, logger?: LoggerInterface}  $options
@@ -83,8 +80,7 @@ final class PriceBee implements LoggerAwareInterface
      */
     public function setLogger(LoggerInterface $logger): void
     {
-        $this->logger = $logger;
-        $this->log = new FailSafeLogger($logger);
+        $this->logger = new FailSafeLogger($logger);
     }
 
     /**
@@ -329,7 +325,7 @@ final class PriceBee implements LoggerAwareInterface
         // A short rate limit is waited out, and retried once
         if ($exception instanceof RateLimitedException && ($this->options['retry_rate_limited'] ?? true)
             && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
-            $this->log->warning("PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
+            $this->logger->warning("PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
             sleep(max(1, $exception->retryAfter));
 
             [$response, $context] = $this->attempt($method, $path, $query, $json);
@@ -337,7 +333,7 @@ final class PriceBee implements LoggerAwareInterface
         }
 
         if ($exception !== null) {
-            $this->log->log($context['status'] >= 500 ? LogLevel::ERROR : LogLevel::WARNING, "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
+            $this->logger->log($context['status'] >= 500 ? LogLevel::ERROR : LogLevel::WARNING, "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
 
             throw $exception;
         }
@@ -369,7 +365,7 @@ final class PriceBee implements LoggerAwareInterface
             ] + ($json === null ? [] : ['json' => $json]));
         } catch (GuzzleException $e) {
             // Guzzle's message ends with the URL: its query (a visitor's search) stays out of the log
-            $this->log->error("PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
+            $this->logger->error("PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
                 'method' => $method, 'path' => $path, 'duration_ms' => self::since($started),
             ]);
 
@@ -379,7 +375,7 @@ final class PriceBee implements LoggerAwareInterface
         $status = $response->getStatusCode();
         $context = ['method' => $method, 'path' => $path, 'status' => $status, 'duration_ms' => self::since($started)];
         if ($status < 400) {
-            $this->log->debug("PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
+            $this->logger->debug("PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
                 'query' => array_diff_key($query, ['visitor_id' => true]) ?: null,
                 'search_id' => $path === 'search' ? $this->searchId($response) : null,
             ], fn ($value) => $value !== null));
@@ -391,7 +387,7 @@ final class PriceBee implements LoggerAwareInterface
     /** A search's id, for its log line: the body is read and rewound for the caller */
     private function searchId(ResponseInterface $response): ?int
     {
-        if ($this->logger instanceof NullLogger || ! $response->getBody()->isSeekable()) {
+        if ($this->logger->logger instanceof NullLogger || ! $response->getBody()->isSeekable()) {
             return null;
         }
 
