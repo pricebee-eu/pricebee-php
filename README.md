@@ -189,6 +189,26 @@ try {
 }
 ```
 
+## Logging
+
+Pass any PSR-3 logger (Monolog, Laravel's, Symfony's) and the client logs its requests:
+
+```php
+$pricebee = new PriceBee('your-token', ['logger' => $logger]);
+```
+
+| Level | What |
+|---|---|
+| `debug` | Each request: method, path, status, duration, the query, and a search's `search_id` |
+| `warning` | A refused request (4xx) and a rate-limit retry |
+| `error` | A server error (5xx) and no answer at all (DNS, connection, timeout) |
+
+The token is never logged, and a visitor's search text only at `debug`: warnings and errors carry
+the path and status, not the query. Quote a `search_id` to PriceBee support to find the same
+search on its side. A logger that throws never fails the request. The
+[Laravel](https://github.com/pricebee-eu/pricebee-laravel-php) and
+[Symfony](https://github.com/pricebee-eu/pricebee-symfony) packages pass the framework's logger for you.
+
 Other options: `timeout` (seconds, default 10), `http_client` (your own Guzzle client),
 `base_url` (the API's full base URL instead of `site`, for testing) and `user_agent`: words added to
 the client's User-Agent (`pricebee-php/1.3.0 PHP/8.3.4`) to name your integration, e.g.

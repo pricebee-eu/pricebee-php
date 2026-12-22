@@ -21,6 +21,7 @@ use PriceBee\Search\SearchInsights;
 use PriceBee\Search\SearchResults;
 use PriceBee\Webhooks\Settings\WebhookSettings;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * The PriceBee Shop API, with a shop's API token from the partner panel.
@@ -30,7 +31,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class PriceBee
 {
-    public const VERSION = '1.7.0';
+    public const VERSION = '1.8.0';
 
     public const DEFAULT_SITE = 'lt';
 
@@ -39,13 +40,15 @@ final class PriceBee
     private readonly string $baseUrl;
 
     /**
-     * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface, user_agent?: string}  $options
+     * @param  array{site?: string, base_url?: string, timeout?: float, retry_rate_limited?: bool, http_client?: ClientInterface, user_agent?: string, logger?: LoggerInterface}  $options
      *     site: your country's PriceBee site, e.g. "lv" for pricebee.lv (default "lt"): the API answers on
      *     every site, and links in its answers point to the one called;
      *     base_url: the API's full base URL instead (testing); timeout: seconds per request (default 10);
      *     retry_rate_limited: wait and retry once on 429 when Retry-After is at most 10 s (default true);
      *     http_client: your own Guzzle client (its base_uri is ignored);
-     *     user_agent: added to the User-Agent, e.g. "my-shop-sync/2.1" (the framework packages add theirs)
+     *     user_agent: added to the User-Agent, e.g. "my-shop-sync/2.1" (the framework packages add theirs);
+     *     logger: a PSR-3 logger for each request (debug), API errors and rate-limit retries (warning),
+     *     server errors and no answer (error); never the token, and the query only at debug
      */
     public function __construct(
         private readonly string $token,
@@ -293,6 +296,7 @@ final class PriceBee
     {
         $retried = false;
         while (true) {
+            $started = hrtime(true);
             try {
                 $response = $this->http->request($method, $this->baseUrl.'/'.$path, [
                     'query' => $query,
@@ -304,10 +308,22 @@ final class PriceBee
                     'http_errors' => false,
                 ] + ($json === null ? [] : ['json' => $json]));
             } catch (GuzzleException $e) {
+                // Guzzle's message ends with the URL: its query (a visitor's search) stays out of the log
+                $this->log('error', "PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
+                    'method' => $method, 'path' => $path, 'duration_ms' => self::since($started),
+                ]);
+
                 throw new TransportException('Could not reach PriceBee: '.$e->getMessage(), 0, $e);
             }
 
-            if ($response->getStatusCode() < 400) {
+            $status = $response->getStatusCode();
+            $context = ['method' => $method, 'path' => $path, 'status' => $status, 'duration_ms' => self::since($started)];
+            if ($status < 400) {
+                $this->log('debug', "PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
+                    'query' => array_diff_key($query, ['visitor_id' => true]) ?: null,
+                    'search_id' => $path === 'search' ? $this->searchId($response) : null,
+                ], fn ($value) => $value !== null));
+
                 return $response;
             }
 
@@ -315,13 +331,52 @@ final class PriceBee
             if ($exception instanceof RateLimitedException && ! $retried && ($this->options['retry_rate_limited'] ?? true)
                 && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
                 $retried = true;
+                $this->log('warning', "PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
                 sleep(max(1, $exception->retryAfter));
 
                 continue;
             }
 
+            $this->log($status >= 500 ? 'error' : 'warning', "PriceBee API {$method} {$path}: {$status} ".$exception->getMessage(), $context + ['exception' => $exception]);
+
             throw $exception;
         }
+    }
+
+    /**
+     * To the logger option's logger, if any. A logger that fails never fails the request.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function log(string $level, string $message, array $context): void
+    {
+        $logger = $this->options['logger'] ?? null;
+        if (! $logger instanceof LoggerInterface) {
+            return;
+        }
+
+        try {
+            $logger->log($level, $message, $context);
+        } catch (\Throwable) {
+        }
+    }
+
+    /** A search's id, for its log line: the body is read and rewound for the caller */
+    private function searchId(ResponseInterface $response): ?int
+    {
+        if (! ($this->options['logger'] ?? null) instanceof LoggerInterface || ! $response->getBody()->isSeekable()) {
+            return null;
+        }
+
+        $data = json_decode((string) $response->getBody(), true);
+        $response->getBody()->rewind();
+
+        return is_int($data['meta']['search_id'] ?? null) ? $data['meta']['search_id'] : null;
+    }
+
+    private static function since(int|float $started): int
+    {
+        return (int) round((hrtime(true) - $started) / 1e6);
     }
 
     /** pricebee-php/1.3.0 PHP/8.3.4, then the user_agent option: which clients, PHP and frameworks shops still run */
