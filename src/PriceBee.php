@@ -316,53 +316,69 @@ final class PriceBee implements LoggerAwareInterface
      */
     private function send(string $method, string $path, array $query, ?array $json = null): ResponseInterface
     {
-        $retried = false;
-        while (true) {
-            $started = hrtime(true);
-            try {
-                $response = $this->http->request($method, $this->baseUrl.'/'.$path, [
-                    'query' => $query,
-                    'headers' => [
-                        'Authorization' => 'Bearer '.$this->token,
-                        'Accept' => 'application/json',
-                        'User-Agent' => $this->userAgent(),
-                    ],
-                    'http_errors' => false,
-                ] + ($json === null ? [] : ['json' => $json]));
-            } catch (GuzzleException $e) {
-                // Guzzle's message ends with the URL: its query (a visitor's search) stays out of the log
-                $this->log('error', "PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
-                    'method' => $method, 'path' => $path, 'duration_ms' => self::since($started),
-                ]);
+        [$response, $context] = $this->attempt($method, $path, $query, $json);
+        $exception = $response->getStatusCode() >= 400 ? ApiException::fromResponse($response) : null;
 
-                throw new TransportException('Could not reach PriceBee: '.$e->getMessage(), 0, $e);
-            }
+        // A short rate limit is waited out, and retried once
+        if ($exception instanceof RateLimitedException && ($this->options['retry_rate_limited'] ?? true)
+            && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
+            $this->log('warning', "PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
+            sleep(max(1, $exception->retryAfter));
 
-            $status = $response->getStatusCode();
-            $context = ['method' => $method, 'path' => $path, 'status' => $status, 'duration_ms' => self::since($started)];
-            if ($status < 400) {
-                $this->log('debug', "PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
-                    'query' => array_diff_key($query, ['visitor_id' => true]) ?: null,
-                    'search_id' => $path === 'search' ? $this->searchId($response) : null,
-                ], fn ($value) => $value !== null));
+            [$response, $context] = $this->attempt($method, $path, $query, $json);
+            $exception = $response->getStatusCode() >= 400 ? ApiException::fromResponse($response) : null;
+        }
 
-                return $response;
-            }
-
-            $exception = ApiException::fromResponse($response);
-            if ($exception instanceof RateLimitedException && ! $retried && ($this->options['retry_rate_limited'] ?? true)
-                && $exception->retryAfter !== null && $exception->retryAfter <= 10) {
-                $retried = true;
-                $this->log('warning', "PriceBee API {$method} {$path}: rate limited, retrying in {$exception->retryAfter} s", $context);
-                sleep(max(1, $exception->retryAfter));
-
-                continue;
-            }
-
-            $this->log($status >= 500 ? 'error' : 'warning', "PriceBee API {$method} {$path}: {$status} ".$exception->getMessage(), $context + ['exception' => $exception]);
+        if ($exception !== null) {
+            $this->log($context['status'] >= 500 ? 'error' : 'warning', "PriceBee API {$method} {$path}: {$context['status']} ".$exception->getMessage(), $context + ['exception' => $exception]);
 
             throw $exception;
         }
+
+        return $response;
+    }
+
+    /**
+     * One request: its response, whatever its status, and its log context; a success is logged here
+     *
+     * @param  array<string, scalar>  $query
+     * @param  array<string, mixed>|null  $json
+     * @return array{ResponseInterface, array{method: string, path: string, status: int, duration_ms: int}}
+     *
+     * @throws TransportException
+     */
+    private function attempt(string $method, string $path, array $query, ?array $json): array
+    {
+        $started = hrtime(true);
+        try {
+            $response = $this->http->request($method, $this->baseUrl.'/'.$path, [
+                'query' => $query,
+                'headers' => [
+                    'Authorization' => 'Bearer '.$this->token,
+                    'Accept' => 'application/json',
+                    'User-Agent' => $this->userAgent(),
+                ],
+                'http_errors' => false,
+            ] + ($json === null ? [] : ['json' => $json]));
+        } catch (GuzzleException $e) {
+            // Guzzle's message ends with the URL: its query (a visitor's search) stays out of the log
+            $this->log('error', "PriceBee API {$method} {$path}: no answer: ".preg_replace('/\?\S*/', '', $e->getMessage()), [
+                'method' => $method, 'path' => $path, 'duration_ms' => self::since($started),
+            ]);
+
+            throw new TransportException('Could not reach PriceBee: '.$e->getMessage(), 0, $e);
+        }
+
+        $status = $response->getStatusCode();
+        $context = ['method' => $method, 'path' => $path, 'status' => $status, 'duration_ms' => self::since($started)];
+        if ($status < 400) {
+            $this->log('debug', "PriceBee API {$method} {$path}: {$status} in {$context['duration_ms']} ms", $context + array_filter([
+                'query' => array_diff_key($query, ['visitor_id' => true]) ?: null,
+                'search_id' => $path === 'search' ? $this->searchId($response) : null,
+            ], fn ($value) => $value !== null));
+        }
+
+        return [$response, $context];
     }
 
     /**

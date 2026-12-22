@@ -175,6 +175,8 @@ catches them all. The subclasses say what happened:
 
 A short rate limit (up to 10 seconds) is waited out and retried once by itself; pass
 `['retry_rate_limited' => false]` as the second constructor argument to get the exception at once.
+Do that for searches made while a visitor waits for the page: the wait isn't part of the `timeout`,
+so fall back to your own search at once instead.
 
 ```php
 use PriceBee\Exception\ApiException;
